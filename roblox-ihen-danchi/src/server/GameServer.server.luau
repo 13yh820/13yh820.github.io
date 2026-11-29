@@ -1,0 +1,256 @@
+-- GameServer
+-- 『異変団地』のゲーム進行。
+--   ・廊下を組み立て、ランダムに異変を1つ仕込む（または仕込まない）
+--   ・プレイヤーが奥まで進んだか / 引き返したかを判定
+--   ・正解なら1階下へ、不正解なら最上階へ戻す
+-- 1サーバー1人プレイ前提（ゲーム設定で最大人数を1にする）。
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+local Builder = require(script.Parent.HallwayBuilder)
+local Anomalies = require(script.Parent.Anomalies)
+
+---------------------------------------------------------------- 設定
+local TOP_FLOOR = 10 -- スタートの階
+local GOAL_FLOOR = 1 -- ここに着いたら出口がある
+local NORMAL_CHANCE = 0.35 -- 異変が「ない」確率
+local ARM_RATIO = 0.35 -- 廊下のこの割合まで進んだら「引き返し」判定が有効になる
+
+---------------------------------------------------------------- 環境
+local remote = Instance.new("RemoteEvent")
+remote.Name = "IhenDanchiEvent"
+remote.Parent = ReplicatedStorage
+
+for _, child in ipairs(Lighting:GetChildren()) do
+	-- Atmosphere があると Fog が効かないので外す
+	if child:IsA("Atmosphere") then
+		child:Destroy()
+	end
+end
+Lighting.ClockTime = 0
+Lighting.Brightness = 0.2
+Lighting.Ambient = Color3.fromRGB(30, 30, 36)
+Lighting.OutdoorAmbient = Color3.fromRGB(22, 22, 30)
+Lighting.FogColor = Color3.fromRGB(6, 6, 10)
+Lighting.FogStart = 40
+Lighting.FogEnd = 170
+Lighting.GlobalShadows = true
+
+StarterPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+StarterPlayer.CharacterWalkSpeed = 10
+StarterPlayer.CharacterUseJumpPower = false
+StarterPlayer.CharacterJumpHeight = 0
+
+local spawnLocation = Instance.new("SpawnLocation")
+spawnLocation.Name = "IhenDanchiSpawn"
+spawnLocation.Anchored = true
+spawnLocation.CanCollide = false
+spawnLocation.Transparency = 1
+spawnLocation.Size = Vector3.new(4, 0.2, 4)
+spawnLocation.CFrame = CFrame.new(Builder.toWorld(Vector3.new(0, 0.1, 4)))
+spawnLocation.Neutral = true
+spawnLocation.Duration = 0
+spawnLocation.Parent = workspace
+
+---------------------------------------------------------------- 状態
+local rng = Random.new()
+local floor = TOP_FLOOR
+local hallway: Model? = nil
+local refs: any = nil
+local currentAnomaly: any = nil
+local conns: { RBXScriptConnection } = {}
+local busy = false
+local armed = false
+local bag: { number } = {}
+
+-- 全種類を一巡するまで同じ異変が出ないようにする
+local function nextAnomaly()
+	if #bag == 0 then
+		for i = 1, #Anomalies.list do
+			bag[i] = i
+		end
+		for i = #bag, 2, -1 do
+			local j = rng:NextInteger(1, i)
+			bag[i], bag[j] = bag[j], bag[i]
+		end
+	end
+	return Anomalies.list[table.remove(bag)]
+end
+
+local function getRoot(): (BasePart?, Player?)
+	local player = Players:GetPlayers()[1]
+	if not player or not player.Character then
+		return nil, player
+	end
+	return player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?, player
+end
+
+local function clearConns()
+	for _, c in ipairs(conns) do
+		c:Disconnect()
+	end
+	table.clear(conns)
+end
+
+local function buildFloor()
+	clearConns()
+	if hallway then
+		hallway:Destroy()
+	end
+	hallway, refs = Builder.build(workspace, floor, floor == GOAL_FLOOR)
+	currentAnomaly = nil
+
+	-- 最上階（＝毎回のスタート）と1階は必ず正常。正常な廊下を覚えてもらうため。
+	if floor ~= TOP_FLOOR and floor ~= GOAL_FLOOR and rng:NextNumber() > NORMAL_CHANCE then
+		currentAnomaly = nextAnomaly()
+		local ctx = {
+			floor = floor,
+			rng = rng,
+			model = hallway,
+			onHeartbeat = function(fn)
+				table.insert(conns, RunService.Heartbeat:Connect(fn))
+			end,
+			getRootPosition = function()
+				local root = getRoot()
+				return if root then Builder.toLocal(root.Position) else nil
+			end,
+		}
+		currentAnomaly.apply(refs, ctx)
+	end
+
+	local t = 0
+	table.insert(
+		conns,
+		RunService.Heartbeat:Connect(function(dt)
+			t += dt * refs.clockSpeed
+			Builder.setClock(refs, t)
+		end)
+	)
+
+	armed = false
+	print(("[異変団地] %dF 異変: %s"):format(floor, if currentAnomaly then currentAnomaly.id else "なし"))
+end
+
+local function placeAtSpawn(character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	local pos = Builder.toWorld(Builder.SPAWN)
+	character:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(0, 0, 1)))
+	armed = false
+end
+
+local INTRO = "異変団地\n10階から1階まで下りて、外へ出よう"
+
+local function transition(player: Player, choice: "forward" | "back")
+	busy = true
+
+	-- 1階：奥の出口に着いたらクリア
+	if floor == GOAL_FLOOR then
+		if choice ~= "forward" then
+			busy = false
+			return
+		end
+		remote:FireClient(player, "clear")
+		task.wait(8)
+		floor = TOP_FLOOR
+		table.clear(bag)
+		buildFloor()
+		if player.Character then
+			placeAtSpawn(player.Character)
+		end
+		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
+		busy = false
+		return
+	end
+
+	local hadAnomaly = currentAnomaly ~= nil
+	local missed = currentAnomaly
+	local correct = (choice == "back") == hadAnomaly
+
+	remote:FireClient(player, "fadeOut")
+	task.wait(0.8)
+
+	local msg, color
+	if correct then
+		floor -= 1
+		msg = floor .. "階"
+		color = Color3.fromRGB(240, 240, 240)
+	else
+		floor = TOP_FLOOR
+		local reason = if missed then ("見逃した異変：%s"):format(missed.desc) else "異変はなかった"
+		msg = "最上階に戻された\n" .. reason
+		color = Color3.fromRGB(255, 90, 80)
+	end
+
+	buildFloor()
+	if player.Character then
+		placeAtSpawn(player.Character)
+	end
+	remote:FireClient(player, "fadeIn", { floor = floor, msg = msg, color = color })
+	task.wait(0.5)
+	busy = false
+end
+
+---------------------------------------------------------------- 判定ループ
+RunService.Heartbeat:Connect(function()
+	if busy then
+		return
+	end
+	local root, player = getRoot()
+	if not root or not player then
+		return
+	end
+	local p = Builder.toLocal(root.Position)
+
+	if p.Y < -30 then
+		-- 手すりの隙間などから落ちた：同じ階のスタートに戻す
+		if player.Character then
+			placeAtSpawn(player.Character)
+		end
+		return
+	end
+
+	if not armed and p.Z > Builder.LENGTH * ARM_RATIO then
+		armed = true
+	end
+	if armed then
+		if p.Z > Builder.LENGTH + 4 then
+			task.spawn(transition, player, "forward")
+		elseif p.Z < -3 and floor ~= GOAL_FLOOR then
+			task.spawn(transition, player, "back")
+		end
+	end
+end)
+
+---------------------------------------------------------------- プレイヤー
+local function onPlayer(player: Player)
+	player.CameraMode = Enum.CameraMode.LockFirstPerson
+	local function onCharacter(character: Model)
+		character:WaitForChild("HumanoidRootPart")
+		task.wait()
+		placeAtSpawn(character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in ipairs(Players:GetPlayers()) do
+	onPlayer(player)
+end
+
+remote.OnServerEvent:Connect(function(player, action)
+	if action == "ready" then
+		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
+	end
+end)
+
+buildFloor()

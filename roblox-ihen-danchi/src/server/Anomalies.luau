@@ -1,0 +1,258 @@
+-- Anomalies
+-- 異変の一覧。1つの要素 = 1種類の異変。
+--   id    : ログ用の識別子
+--   desc  : 見逃したときにプレイヤーへ表示する説明
+--   apply : (refs, ctx) を受け取り、正常な廊下を書き換える
+--
+-- ctx の中身:
+--   ctx.floor            今の階
+--   ctx.rng              Random
+--   ctx.model            廊下の Model
+--   ctx.onHeartbeat(fn)  毎フレーム呼ぶ処理を登録（階が変わると自動で解除）
+--   ctx.getRootPosition() プレイヤーの位置（廊下ローカル座標, いなければ nil）
+--
+-- 新しい異変はこの表に1行足すだけで追加できる。
+
+local Builder = require(script.Parent.HallwayBuilder)
+local at = Builder.at
+local part = Builder.part
+
+local Anomalies = {}
+
+local function moveModel(m: Model, delta: Vector3)
+	m:PivotTo(m:GetPivot() + delta)
+end
+
+Anomalies.list = {
+	---------------------------------------------------------------- ドア
+	{
+		id = "red_door",
+		desc = "ドアが1枚だけ赤かった",
+		apply = function(refs, ctx)
+			local d = refs.doors[ctx.rng:NextInteger(2, #refs.doors)]
+			d.slab.Color = Color3.fromRGB(140, 18, 18)
+		end,
+	},
+	{
+		id = "dup_number",
+		desc = "部屋番号が重複していた",
+		apply = function(refs)
+			refs.doors[4].label.Text = refs.doors[3].label.Text
+		end,
+	},
+	{
+		id = "open_door",
+		desc = "ドアが少し開いていて、中から何かが見ていた",
+		apply = function(refs, ctx)
+			local d = refs.doors[5]
+			local z = d.z
+			part(ctx.model, "Void", Vector3.new(0.04, 7, 3.6), at(-4.8, 3.5, z), Color3.new(0, 0, 0), Enum.Material.Neon)
+			local hinge = at(-4.8, 3.5, z - 1.8)
+			local rot = CFrame.Angles(0, math.rad(35), 0)
+			d.slab.CFrame = hinge * rot * CFrame.new(0, 0, 1.8)
+			d.knob.CFrame = hinge * rot * CFrame.new(0.25, -0.2, 3.2)
+			for _, dz in ipairs({ -0.25, 0.25 }) do
+				part(ctx.model, "Eye", Vector3.new(0.14, 0.14, 0.14), at(-4.74, 5.4, z - 0.9 + dz), Color3.fromRGB(255, 40, 30), Enum.Material.Neon, { Shape = Enum.PartType.Ball })
+			end
+		end,
+	},
+	{
+		id = "extra_door",
+		desc = "ドアが1枚多かった",
+		apply = function(refs, ctx)
+			refs.meter:Destroy()
+			Builder.makeDoor(ctx.model, 32, "")
+		end,
+	},
+	{
+		id = "door_approach",
+		desc = "ドアがこちらに近づいてきていた",
+		apply = function(refs, ctx)
+			local d = refs.doors[5]
+			local z = d.z
+			ctx.onHeartbeat(function(dt)
+				local pos = ctx.getRootPosition()
+				if not pos then
+					return
+				end
+				if pos.Z < z and z - pos.Z < 30 and z > pos.Z + 4 and z > 40 then
+					local step = 1.2 * dt
+					z -= step
+					moveModel(d.model, Vector3.new(0, 0, -step))
+				end
+			end)
+		end,
+	},
+	{
+		id = "mats_missing",
+		desc = "玄関マットがすべて消えていた",
+		apply = function(refs)
+			for _, d in ipairs(refs.doors) do
+				d.mat:Destroy()
+			end
+		end,
+	},
+
+	---------------------------------------------------------------- 照明
+	{
+		id = "flicker",
+		desc = "蛍光灯がちらついていた",
+		apply = function(refs, ctx)
+			local targets = { refs.lights[4], refs.lights[6], refs.lights[7] }
+			local timer = 0
+			ctx.onHeartbeat(function(dt)
+				timer -= dt
+				if timer > 0 then
+					return
+				end
+				timer = ctx.rng:NextNumber(0.05, 0.35)
+				local l = targets[ctx.rng:NextInteger(1, #targets)]
+				local on = not l.light.Enabled
+				l.light.Enabled = on
+				l.part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			end)
+		end,
+	},
+	{
+		id = "lights_red",
+		desc = "照明の色が赤かった",
+		apply = function(refs)
+			for _, l in ipairs(refs.lights) do
+				l.part.Color = Color3.fromRGB(255, 90, 70)
+				l.light.Color = Color3.fromRGB(255, 70, 50)
+			end
+		end,
+	},
+
+	---------------------------------------------------------------- 小物
+	{
+		id = "no_extinguisher",
+		desc = "消火器がなかった",
+		apply = function(refs)
+			refs.extinguisher:Destroy()
+		end,
+	},
+	{
+		id = "extinguisher_ceiling",
+		desc = "消火器が天井に貼りついていた",
+		apply = function(refs)
+			refs.extinguisher.CFrame = at(-4.3, Builder.HEIGHT - 1, 20) * CFrame.Angles(0, 0, math.rad(-90))
+		end,
+	},
+	{
+		id = "plant_giant",
+		desc = "鉢植えが巨大だった",
+		apply = function(refs)
+			local plant: Model = refs.plant
+			plant:ScaleTo(2.2)
+			local cf, size = plant:GetBoundingBox()
+			local bottom = cf.Position.Y - size.Y / 2
+			moveModel(plant, Vector3.new(1.5, Builder.ORIGIN.Y - bottom, 0))
+		end,
+	},
+	{
+		id = "clock_backward",
+		desc = "時計が逆回りしていた",
+		apply = function(refs)
+			refs.clockSpeed = -1
+		end,
+	},
+	{
+		id = "poster_text",
+		desc = "掲示板のお知らせの内容が違った",
+		apply = function(refs)
+			refs.posterLabel.Text = "【お知らせ】\nふりかえらないでください。\n管理組合"
+		end,
+	},
+	{
+		id = "floor_sign_wrong",
+		desc = "突き当たりの階数表示が違った",
+		apply = function(refs, ctx)
+			refs.endFloorLabel.Text = (ctx.floor + 1) .. "F"
+		end,
+	},
+
+	---------------------------------------------------------------- 空間
+	{
+		id = "ceiling_low",
+		desc = "奥の天井が低くなっていた",
+		apply = function(refs, ctx)
+			local drop = 4
+			part(ctx.model, "LowCeiling", Vector3.new(Builder.WIDTH + 2, drop, 25), at(1, Builder.HEIGHT - drop / 2, Builder.LENGTH - 7.5), Builder.COLORS.ceiling, Enum.Material.Concrete)
+			for _, l in ipairs(refs.lights) do
+				if l.z > Builder.LENGTH - 20 then
+					l.part.CFrame -= Vector3.new(0, drop, 0)
+				end
+			end
+		end,
+	},
+	{
+		id = "railing_gap",
+		desc = "手すりの一部がなくなっていた",
+		apply = function(refs)
+			refs.parapets[3]:Destroy()
+		end,
+	},
+	{
+		id = "outside_red",
+		desc = "向かいの棟の窓が赤かった",
+		apply = function(refs)
+			for _, w in ipairs(refs.windows) do
+				w.Color = Color3.fromRGB(220, 30, 30)
+			end
+		end,
+	},
+	{
+		id = "outside_dark",
+		desc = "向かいの棟の明かりがすべて消えていた",
+		apply = function(refs)
+			for _, w in ipairs(refs.windows) do
+				w:Destroy()
+			end
+		end,
+	},
+
+	---------------------------------------------------------------- 人影
+	{
+		id = "shadow_figure",
+		desc = "廊下の奥に黒い人影が立っていた",
+		apply = function(_refs, ctx)
+			local fig = Instance.new("Model")
+			fig.Name = "Shadow"
+			local black = Color3.fromRGB(8, 8, 10)
+			local base = Vector3.new(1.5, 0, Builder.LENGTH - 6)
+			local function p(name, size, offset)
+				return part(fig, name, size, CFrame.new(Builder.toWorld(base + offset)), black, Enum.Material.SmoothPlastic, { CanCollide = false })
+			end
+			p("LegL", Vector3.new(0.9, 3, 0.9), Vector3.new(-0.5, 1.5, 0))
+			p("LegR", Vector3.new(0.9, 3, 0.9), Vector3.new(0.5, 1.5, 0))
+			p("Torso", Vector3.new(2, 2.6, 1), Vector3.new(0, 4.3, 0))
+			p("ArmL", Vector3.new(0.7, 2.8, 0.7), Vector3.new(-1.35, 4.1, 0))
+			p("ArmR", Vector3.new(0.7, 2.8, 0.7), Vector3.new(1.35, 4.1, 0))
+			local head = p("Head", Vector3.new(1.3, 1.3, 1.3), Vector3.new(0, 6.3, 0))
+			head.Shape = Enum.PartType.Ball
+			fig.PrimaryPart = head
+			fig.Parent = ctx.model
+
+			local worldBase = Builder.toWorld(base)
+			ctx.onHeartbeat(function()
+				if not fig.Parent then
+					return
+				end
+				local pos = ctx.getRootPosition()
+				if not pos then
+					return
+				end
+				local target = Builder.toWorld(Vector3.new(pos.X, base.Y, pos.Z))
+				-- こちらを向き続ける。近づきすぎると消える
+				local look = CFrame.lookAt(worldBase, Vector3.new(target.X, worldBase.Y, target.Z))
+				fig:PivotTo(look + Vector3.new(0, head.Position.Y - worldBase.Y, 0))
+				if (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(base.X, 0, base.Z)).Magnitude < 8 then
+					fig:Destroy()
+				end
+			end)
+		end,
+	},
+}
+
+return Anomalies
