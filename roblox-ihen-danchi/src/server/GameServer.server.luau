@@ -109,6 +109,10 @@ end
 local remote = Instance.new("RemoteEvent")
 remote.Name = "IhenDanchiEvent"
 remote:SetAttribute("Origin", Builder.ORIGIN) -- タイトル画面のカメラ位置に使う
+-- BGM のIDをクライアントに渡す（BGMは画面に合わせてクライアントが流す）
+for _, name in ipairs({ "bgm_title", "bgm_game", "bgm_clear" }) do
+	remote:SetAttribute(name, Sounds.contentId(name) or "")
+end
 
 ---------------------------------------------------------------- ランキング（OrderedDataStore）
 -- 全プレイヤーの最速記録の上位を出す。OrderedDataStore は整数しか入らないので

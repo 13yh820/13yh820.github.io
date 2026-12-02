@@ -24,8 +24,9 @@ roblox-ihen-danchi/
    │  └─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変の保存
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
-sounds/                          … 効果音（.ogg、12個）。Roblox にアップロードして使う
+sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
 tools/generate_sounds.py         … 効果音を合成したスクリプト（作り直すとき用）
+tools/generate_bgm.py            … BGMを合成したスクリプト
 ```
 
 廊下などのマップはすべてスクリプトで生成します。Studio でパーツを置く必要はありません。
@@ -78,6 +79,18 @@ Sounds.IDS = {
 | `scrape` | 異変「近づいてくるドア」が動いている間 |
 | `drone` | 異変「黒い人影」の不穏な低音 |
 | `knock` | 異変「ドアの内側からノック」（音だけの異変） |
+
+### BGM
+
+| ファイル | 長さ | 流れる場面 |
+|---|---|---|
+| `bgm_title` | 64秒ループ | タイトル画面。物悲しいピアノとパッド |
+| `bgm_game` | 60秒ループ | ゲーム中。旋律のない低い持続音と遠くの鐘。下の階ほど音程がわずかに下がる |
+| `bgm_clear` | 約24秒 | クリア時。最後まで流れてからタイトルの曲に切り替わる |
+
+効果音と同じく、アップロードして `Sounds.luau` の `bgm_title` / `bgm_game` / `bgm_clear` にIDを貼ると流れます。曲の切り替えはフェードでつなぎます。タイトル画面右下の「BGM：ON/OFF」で止められます。音量は `UI.client.luau` の `BGM_VOLUME` で調整できます。
+
+BGM も `tools/generate_bgm.py` で数式から合成したオリジナル曲です（既存曲の引用なし）。ループ曲は、つなぎ目で音が途切れないように作っています。
 
 音だけの異変「ノック」は、`knock` のIDを設定したときだけ出題されます。音量は `Sounds.luau` の `DEFAULTS` で調整できます。
 

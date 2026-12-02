@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
+local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -251,6 +252,80 @@ label(titleRoot, {
 	TextColor3 = DIM,
 	TextXAlignment = Enum.TextXAlignment.Right,
 })
+
+---------------------------------------------------------------- BGM
+-- 曲のIDはサーバーの Sounds.luau から remote の属性で届く。空なら鳴らさない。
+local BGM_VOLUME = { title = 0.45, game = 0.3, clear = 0.55 }
+local bgm: { [string]: Sound } = {}
+for name, volume in pairs(BGM_VOLUME) do
+	local id = remote:GetAttribute("bgm_" .. name)
+	if typeof(id) == "string" and id ~= "" then
+		local s = Instance.new("Sound")
+		s.Name = "BGM_" .. name
+		s.SoundId = id
+		s.Looped = name ~= "clear"
+		s.Volume = 0
+		s.Parent = SoundService -- クライアントで作った音は自分にだけ聞こえる
+		bgm[name] = s
+	end
+end
+
+local bgmEnabled = true
+local currentBgm: string? = nil
+
+local function playBgm(name: string?)
+	currentBgm = name
+	for key, s in pairs(bgm) do
+		if key ~= name and s.IsPlaying then
+			tween(s, 1.5, { Volume = 0 }).Completed:Once(function()
+				if currentBgm ~= key then
+					s:Stop()
+				end
+			end)
+		end
+	end
+	local s = name and bgm[name]
+	if not s then
+		return
+	end
+	if not s.IsPlaying then
+		s.Volume = 0
+		s.TimePosition = 0
+		s:Play()
+	end
+	tween(s, 2, { Volume = if bgmEnabled then BGM_VOLUME[name :: string] else 0 })
+end
+
+-- 下の階ほど、ゲーム中の曲の音程をわずかに下げて不穏にする
+local function setBgmFloor(floor: number)
+	local s = bgm.game
+	if s then
+		tween(s, 2, { PlaybackSpeed = 1 - math.clamp(10 - floor, 0, 9) * 0.008 })
+	end
+end
+
+local bgmToggle = Instance.new("TextButton")
+bgmToggle.Name = "BgmToggle"
+bgmToggle.AnchorPoint = Vector2.new(1, 1)
+bgmToggle.Position = UDim2.new(1, -24, 1, -46)
+bgmToggle.Size = UDim2.fromOffset(110, 22)
+bgmToggle.BackgroundTransparency = 1
+bgmToggle.Font = Enum.Font.GothamBold
+bgmToggle.TextScaled = true
+bgmToggle.TextXAlignment = Enum.TextXAlignment.Right
+bgmToggle.Visible = next(bgm) ~= nil -- BGMが1曲も設定されていなければ出さない
+bgmToggle.Parent = titleRoot
+
+local function updateBgmToggle()
+	bgmToggle.Text = if bgmEnabled then "BGM：ON" else "BGM：OFF"
+	bgmToggle.TextColor3 = if bgmEnabled then WHITE else DIM
+end
+bgmToggle.Activated:Connect(function()
+	bgmEnabled = not bgmEnabled
+	updateBgmToggle()
+	playBgm(currentBgm)
+end)
+updateBgmToggle()
 
 -- あそびかた
 local howPanel = Instance.new("Frame")
@@ -825,6 +900,17 @@ local function showTitle()
 	UserInputService.MouseIconEnabled = true
 	RunService:BindToRenderStep("IhenDanchiTitleCam", Enum.RenderPriority.Camera.Value + 1, titleCamera)
 	tween(fade, 1.5, { BackgroundTransparency = 1 })
+	-- クリアの曲が流れている間は最後まで聴かせて、終わってからタイトルの曲へ
+	local clearSong = bgm.clear
+	if currentBgm == "clear" and clearSong and clearSong.IsPlaying then
+		clearSong.Ended:Once(function()
+			if currentBgm == "clear" then
+				playBgm("title")
+			end
+		end)
+	else
+		playBgm("title")
+	end
 end
 
 local function startGame()
@@ -902,6 +988,10 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 	elseif action == "fadeIn" then
 		awaitingStart = false
 		floorLabel.Text = data.floor .. "F"
+		if currentBgm ~= "game" then
+			playBgm("game")
+		end
+		setBgmFloor(data.floor)
 		if data.msg then
 			showMessage(data.msg, data.color, 3.5)
 		end
@@ -909,6 +999,7 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
 	elseif action == "clear" then
+		playBgm("clear")
 		fade.BackgroundColor3 = Color3.new(1, 1, 1)
 		tween(fade, 1.5, { BackgroundTransparency = 0 })
 		floorLabel.Visible = false

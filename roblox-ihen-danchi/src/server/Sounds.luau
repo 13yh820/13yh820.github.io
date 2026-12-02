@@ -21,6 +21,11 @@ Sounds.IDS = {
 	creak = "", -- creak.ogg     ドアのきしみ
 	flicker = "", -- flicker.ogg   蛍光灯が瞬く音
 	knock = "", -- knock.ogg     ドアを叩く音
+
+	-- BGM（画面ごとにクライアント側で流す）
+	bgm_title = "", -- bgm_title.ogg  タイトル画面（64秒ループ）
+	bgm_game = "", -- bgm_game.ogg   ゲーム中（60秒ループ）
+	bgm_clear = "", -- bgm_clear.ogg  クリア（約24秒）
 }
 
 -- 音ごとの基本設定（音量・ループ・聞こえる距離）
@@ -50,6 +55,11 @@ local function toContentId(id: string | number): string?
 		return "rbxassetid://" .. s
 	end
 	return s -- rbxassetid:// などをそのまま書いた場合
+end
+
+-- IDS の値を "rbxassetid://..." の形にして返す（空なら nil）
+function Sounds.contentId(name: string): string?
+	return toContentId(Sounds.IDS[name] or "")
 end
 
 -- Sound を作る。parent が BasePart なら3D（距離で減衰）、nil なら2D（どこでも同じ音量）。
