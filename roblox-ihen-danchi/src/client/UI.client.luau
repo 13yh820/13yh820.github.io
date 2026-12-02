@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -224,11 +225,12 @@ end
 
 local startButton = makeButton("Start", "はじめる", 0.58)
 local howButton = makeButton("HowTo", "あそびかた", 0.69)
+local rankButton = makeButton("Ranking", "ランキング", 0.80)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
 	Name = "Record",
-	Position = UDim2.fromScale(0, 0.86),
+	Position = UDim2.fromScale(0, 0.93),
 	Size = UDim2.fromScale(0.8, 0.045),
 	Font = Enum.Font.Gotham,
 	Text = "",
@@ -306,6 +308,96 @@ closePad.PaddingTop = UDim.new(0.2, 0)
 closePad.PaddingBottom = UDim.new(0.2, 0)
 closePad.Parent = closeButton
 
+-- ランキング
+local rankPanel = howPanel:Clone()
+rankPanel.Name = "RankingPanel"
+for _, child in ipairs(rankPanel:GetChildren()) do
+	if child:IsA("TextLabel") then
+		child:Destroy()
+	end
+end
+rankPanel.Parent = titleRoot
+local rankClose = rankPanel:FindFirstChild("Close") :: TextButton
+
+label(rankPanel, {
+	Position = UDim2.fromScale(0.07, 0.06),
+	Size = UDim2.fromScale(0.86, 0.09),
+	Text = "ランキング　ベストタイム TOP10",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+
+local rankList = Instance.new("Frame")
+rankList.Name = "List"
+rankList.BackgroundTransparency = 1
+rankList.Position = UDim2.fromScale(0.07, 0.18)
+rankList.Size = UDim2.fromScale(0.86, 0.62)
+rankList.ZIndex = 6
+rankList.Parent = rankPanel
+
+local rankNote = label(rankPanel, {
+	Position = UDim2.fromScale(0.07, 0.4),
+	Size = UDim2.fromScale(0.86, 0.08),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	Text = "",
+	ZIndex = 6,
+})
+
+local ROWS = 10
+local rowLabels = {}
+for i = 1, ROWS do
+	local row = Instance.new("Frame")
+	row.Name = "Row" .. i
+	row.BackgroundColor3 = Color3.new(1, 1, 1)
+	row.BackgroundTransparency = if i % 2 == 0 then 0.96 else 1
+	row.BorderSizePixel = 0
+	row.Position = UDim2.fromScale(0, (i - 1) / ROWS)
+	row.Size = UDim2.fromScale(1, 1 / ROWS)
+	row.ZIndex = 6
+	row.Parent = rankList
+	local common = { ZIndex = 7, Size = UDim2.fromScale(0.12, 0.8), Position = UDim2.fromScale(0.02, 0.1) }
+	local rankText = label(row, common)
+	local nameText = label(row, { ZIndex = 7, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromScale(0.6, 0.7), Position = UDim2.fromScale(0.16, 0.15) })
+	local timeText = label(row, { ZIndex = 7, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromScale(0.2, 0.7), Position = UDim2.fromScale(0.78, 0.15) })
+	rowLabels[i] = { row = row, rank = rankText, name = nameText, time = timeText }
+end
+
+local function updateRanking()
+	local status = remote:GetAttribute("RankingStatus")
+	local ok, list = pcall(function()
+		return HttpService:JSONDecode(remote:GetAttribute("Ranking") or "[]")
+	end)
+	if not ok then
+		list = {}
+	end
+	for i = 1, ROWS do
+		local r = rowLabels[i]
+		local entry = list[i]
+		r.row.Visible = entry ~= nil
+		if entry then
+			local isMe = entry.userId == player.UserId
+			local color = if isMe then Color3.fromRGB(255, 120, 110) elseif i <= 3 then WHITE else DIM
+			r.rank.Text = tostring(entry.rank)
+			r.name.Text = entry.name .. (if isMe then "（あなた）" else "")
+			r.time.Text = formatTime(entry.time)
+			r.rank.TextColor3, r.name.TextColor3, r.time.TextColor3 = color, color, color
+		end
+	end
+	if #list > 0 then
+		rankNote.Text = ""
+	elseif status == "unavailable" or status == "error" then
+		rankNote.Text = "ランキングを読み込めませんでした"
+	elseif status == "loading" then
+		rankNote.Text = "読み込み中…"
+	else
+		rankNote.Text = "まだ記録がありません。最初の1人になろう"
+	end
+end
+remote:GetAttributeChangedSignal("Ranking"):Connect(updateRanking)
+remote:GetAttributeChangedSignal("RankingStatus"):Connect(updateRanking)
+updateRanking()
+
 ---------------------------------------------------------------- タイトルの演出
 -- タイトル文字がときどき蛍光灯のように瞬く
 task.spawn(function()
@@ -349,6 +441,7 @@ local function showTitle()
 	busy = false
 	updateRecord()
 	howPanel.Visible = false
+	rankPanel.Visible = false
 	floorLabel.Visible = false
 	titleGui.Enabled = true
 	if controls then
@@ -391,18 +484,27 @@ end
 
 startButton.Activated:Connect(startGame)
 howButton.Activated:Connect(function()
+	rankPanel.Visible = false
 	howPanel.Visible = true
 end)
 closeButton.Activated:Connect(function()
 	howPanel.Visible = false
+end)
+rankButton.Activated:Connect(function()
+	howPanel.Visible = false
+	rankPanel.Visible = true
+end)
+rankClose.Activated:Connect(function()
+	rankPanel.Visible = false
 end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or not inTitle then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
-		if howPanel.Visible then
+		if howPanel.Visible or rankPanel.Visible then
 			howPanel.Visible = false
+			rankPanel.Visible = false
 		else
 			startGame()
 		end

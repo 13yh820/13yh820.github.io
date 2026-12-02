@@ -11,6 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local StarterPlayer = game:GetService("StarterPlayer")
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local UserService = game:GetService("UserService")
 
 local Builder = require(script.Parent.HallwayBuilder)
 local Anomalies = require(script.Parent.Anomalies)
@@ -105,6 +107,103 @@ end
 local remote = Instance.new("RemoteEvent")
 remote.Name = "IhenDanchiEvent"
 remote:SetAttribute("Origin", Builder.ORIGIN) -- タイトル画面のカメラ位置に使う
+
+---------------------------------------------------------------- ランキング（OrderedDataStore）
+-- 全プレイヤーの最速記録の上位を出す。OrderedDataStore は整数しか入らないので
+-- 1/100秒単位の整数で保存する（例：3分21秒50 → 20150）。
+-- クライアントには remote の属性 "Ranking"（JSON）と "RankingStatus" で渡す。
+local RANKING_NAME = "IhenDanchi_Ranking_v1"
+local RANKING_SIZE = 10
+local RANKING_REFRESH = 60 -- 秒ごとに読み直す
+
+local rankingStore: OrderedDataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetOrderedDataStore(RANKING_NAME)
+	end)
+	if ok then
+		rankingStore = result
+	else
+		warn("[異変団地] ランキングを使えません: " .. tostring(result))
+	end
+end
+remote:SetAttribute("Ranking", "[]")
+remote:SetAttribute("RankingStatus", if rankingStore then "loading" else "unavailable")
+
+local nameCache: { [number]: string } = {}
+
+local function refreshRanking()
+	if not rankingStore then
+		return
+	end
+	local ok, entries = withRetry("ランキングの読み込み", function()
+		return (rankingStore :: OrderedDataStore):GetSortedAsync(true, RANKING_SIZE):GetCurrentPage()
+	end)
+	if not ok then
+		remote:SetAttribute("RankingStatus", "error")
+		return
+	end
+
+	-- 表示名をまとめて取得（取得済みの人はキャッシュを使う）
+	local missing = {}
+	for _, entry in ipairs(entries) do
+		local id = tonumber(entry.key)
+		if id and not nameCache[id] then
+			table.insert(missing, id)
+		end
+	end
+	if #missing > 0 then
+		local okNames, infos = pcall(function()
+			return UserService:GetUserInfosByUserIdsAsync(missing)
+		end)
+		if okNames then
+			for _, info in ipairs(infos) do
+				nameCache[info.Id] = info.DisplayName
+			end
+		end
+	end
+
+	local list = {}
+	for i, entry in ipairs(entries) do
+		local id = tonumber(entry.key) or 0
+		table.insert(list, {
+			rank = i,
+			userId = id,
+			name = nameCache[id] or ("Player " .. entry.key),
+			time = entry.value / 100,
+		})
+	end
+	remote:SetAttribute("Ranking", HttpService:JSONEncode(list))
+	remote:SetAttribute("RankingStatus", "ok")
+end
+
+-- ランキングに記録を出す（その人の記録より速いときだけ書き換える）
+local function submitRanking(player: Player, seconds: number)
+	if not rankingStore then
+		return
+	end
+	local centis = math.floor(seconds * 100)
+	task.spawn(function()
+		local ok = withRetry("ランキングへの保存", function()
+			return (rankingStore :: OrderedDataStore):UpdateAsync(tostring(player.UserId), function(old)
+				if typeof(old) == "number" and old <= centis then
+					return nil
+				end
+				return centis
+			end)
+		end)
+		if ok then
+			refreshRanking()
+		end
+	end)
+end
+
+task.spawn(function()
+	while true do
+		refreshRanking()
+		task.wait(RANKING_REFRESH)
+	end
+end)
 remote.Parent = ReplicatedStorage
 
 for _, child in ipairs(Lighting:GetChildren()) do
@@ -259,6 +358,7 @@ local function transition(player: Player, choice: "forward" | "back")
 		started = false
 		local elapsed = os.clock() - runStart
 		local isBest = submitTime(player, elapsed)
+		submitRanking(player, elapsed)
 		remote:FireClient(player, "clear", { time = elapsed, misses = misses, isBest = isBest })
 		Sounds.play("clear")
 		task.wait(6)
