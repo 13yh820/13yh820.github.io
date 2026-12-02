@@ -1,0 +1,274 @@
+<!doctype html>
+<!--
+  異変団地のサムネイル・アイコン原画。
+  ゲーム内と同じ寸法の外廊下（幅10・高さ11・長さ80）を一点透視で投影して SVG に描く。
+  ?v=thumb1 / thumb2 / thumb3 / icon で絵柄を切り替える。
+  書き出しは marketing/src/render.js（Playwright）で行う。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@900&family=Noto+Sans+JP:wght@500;700&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: #05060a; overflow: hidden; }
+  #stage { position: relative; overflow: hidden; }
+  #stage svg { position: absolute; inset: 0; display: block; }
+  .overlay { position: absolute; inset: 0; pointer-events: none; }
+  .title {
+    font-family: "Noto Serif JP", serif; font-weight: 900; color: #f1eee6;
+    letter-spacing: 0.04em; line-height: 1;
+    text-shadow: 0 0 2px rgba(0,0,0,.9), -0.035em 0 0 rgba(200,30,25,.55), 0 0.04em 0.25em rgba(0,0,0,.85);
+  }
+  .sans { font-family: "Noto Sans JP", sans-serif; color: #e8e5dc; }
+  .rule { background: #c8281f; height: 4px; }
+  .chip {
+    font-family: "Noto Sans JP", sans-serif; font-weight: 700; color: #f1eee6;
+    border: 2px solid rgba(241,238,230,.75); padding: .25em .8em; display: inline-block;
+    background: rgba(5,6,10,.55);
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const V = params.get("v") || "thumb1";
+
+const PRESETS = {
+  thumb1: { W: 1920, H: 1080, cx: 1180, cy: 500, f: 1000, eye: 5.3, redDoor: null, figure: false, lampOff: null, floorText: "10F" },
+  thumb2: { W: 1920, H: 1080, cx: 700, cy: 520, f: 1050, eye: 5.3, redDoor: 1, figureZ: 70, figure: true, eyes: true, lampOff: 6, floorText: "4F" },
+  thumb3: { W: 1920, H: 1080, cx: 960, cy: 470, f: 1000, eye: 5.3, redDoor: null, figure: false, lampOff: null, floorText: "1F", exit: true },
+  icon:   { W: 512,  H: 512,  cx: 300, cy: 214, f: 330, eye: 5.3, redDoor: 1, figureZ: 34, figure: true, eyes: true, lampOff: null, floorText: "7F" },
+};
+const O = PRESETS[V];
+const { W, H } = O;
+
+// ---------------------------------------------------------------- 投影と色
+const P = (x, y, z) => [O.cx + O.f * x / z, O.cy - O.f * (y - O.eye) / z];
+const poly = (pts, fill, extra = "") =>
+  `<polygon points="${pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}" fill="${fill}" ${extra}/>`;
+const quad = (a, b, c, d, fill, extra) => poly([P(...a), P(...b), P(...c), P(...d)], fill, extra);
+const slab = (a, b, c, d, fill) => quad(a, b, c, d, fill, `stroke="${fill}" stroke-width="1.2" stroke-linejoin="round"`);
+
+const FOG = [7, 8, 12];
+const hex = c => "#" + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+const LAMPS = [-5, 5, 15, 25, 35, 45, 55, 65, 75, 85].filter((_, i) => i !== O.lampOff);
+
+// 点 (x,y,z) の明るさ：近くの蛍光灯の数と距離で決める
+function light(x, y, z) {
+  let s = 0;
+  for (const lz of LAMPS) {
+    const d2 = x * x * 0.6 + ((y - 10.8) * 0.45) ** 2 + (z - lz) ** 2;
+    s += 1.0 / (1 + d2 / 9);
+  }
+  return Math.min(1.1, 0.04 + 1.05 * Math.pow(s, 1.25));
+}
+// 霧：遠いほど暗い色に溶ける
+function shade(base, x, y, z, glow = 1) {
+  const l = light(x, y, z) * glow;
+  const fog = Math.exp(-Math.max(0, z - 4) / 30);
+  return hex(base.map((c, i) => FOG[i] + (c * l - FOG[i]) * fog));
+}
+
+// ---------------------------------------------------------------- 乱数（固定）
+let seed = 820;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// ---------------------------------------------------------------- 描画
+const out = [];
+const defs = `
+<defs>
+  <filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
+    <feGaussianBlur stdDeviation="${W / 160}" result="b"/>
+    <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="softglow" x="-200%" y="-200%" width="500%" height="500%">
+    <feGaussianBlur stdDeviation="${W / 60}"/>
+  </filter>
+  <filter id="grain">
+    <feTurbulence type="fractalNoise" baseFrequency="${W > 600 ? 0.9 : 1.4}" numOctaves="2" seed="8"/>
+    <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.6 -0.55"/>
+  </filter>
+  <radialGradient id="vignette" cx="50%" cy="48%" r="75%">
+    <stop offset="45%" stop-color="#000" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#000" stop-opacity="0.85"/>
+  </radialGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0b0d16"/><stop offset="1" stop-color="#05060a"/>
+  </linearGradient>
+</defs>`;
+
+out.push(`<rect width="${W}" height="${H}" fill="url(#sky)"/>`);
+
+// 向かいの棟（手すりの外）
+const Z0 = 2, Z1 = 90;
+out.push(quad([45, -80, Z0], [45, 25, Z0], [45, 25, 130], [45, -80, 130], "#0f1016"));
+for (let y = -70; y <= 14; y += 7) {
+  for (let z = -20; z <= 110; z += 10) {
+    if (z < 6) continue;
+    if (rnd() < 0.35) {
+      const warm = rnd() < 0.8;
+      const fog = Math.exp(-z / 55);
+      const c = warm ? [255, 205, 140] : [170, 200, 255];
+      const col = hex(c.map((v, i) => FOG[i] + (v * 0.8 - FOG[i]) * fog));
+      out.push(quad([44.9, y - 1.25, z - 2], [44.9, y + 1.25, z - 2], [44.9, y + 1.25, z + 2], [44.9, y - 1.25, z + 2], col));
+    }
+  }
+}
+
+// 天井・床・左の壁・腰壁を、奥から手前へ薄切りにして描く（明るさのムラを出す）
+const STEP = 1;
+for (let z = Z1; z > Z0; z -= STEP) {
+  const za = z - STEP, zb = z, zm = z - STEP / 2;
+  out.push(slab([-5, 0, za], [6, 0, za], [6, 0, zb], [-5, 0, zb], shade([112, 112, 106], 0, 0, zm, 0.9)));
+  out.push(slab([-5, 11, za], [6, 11, za], [6, 11, zb], [-5, 11, zb], shade([190, 190, 184], 0, 11, zm, 0.75)));
+  out.push(slab([-5, 0, za], [-5, 11, za], [-5, 11, zb], [-5, 0, zb], shade([206, 201, 186], -5, 5, zm)));
+}
+
+// 柱（腰壁の向こう側）
+for (const pz of [10, 30, 50, 70]) {
+  out.push(quad([4.9, 0, pz - 0.6], [4.9, 11, pz - 0.6], [4.9, 11, pz + 0.6], [4.9, 0, pz + 0.6], shade([178, 173, 162], 4.9, 6, pz, 0.8)));
+  out.push(quad([4.9, 0, pz - 0.6], [6.1, 0, pz - 0.6], [6.1, 11, pz - 0.6], [4.9, 11, pz - 0.6], shade([150, 146, 137], 5.5, 6, pz - 0.6, 0.7)));
+}
+for (let z = Z1; z > Z0; z -= STEP) {
+  const za = z - STEP, zb = z, zm = z - STEP / 2;
+  out.push(slab([4.6, 0, za], [4.6, 3.5, za], [4.6, 3.5, zb], [4.6, 0, zb], shade([178, 173, 162], 4.6, 1.7, zm, 0.85)));
+  out.push(slab([4.6, 3.5, za], [5.2, 3.5, za], [5.2, 3.5, zb], [4.6, 3.5, zb], shade([200, 196, 186], 4.9, 3.5, zm)));
+}
+// 手すり
+out.push(quad([4.7, 3.65, Z0], [4.7, 3.85, Z0], [4.7, 3.85, Z1], [4.7, 3.65, Z1], "#2a2b30"));
+
+// 突き当たりの壁
+out.push(quad([-5, 0, Z1], [-5, 11, Z1], [6, 11, Z1], [6, 0, Z1], shade(O.exit ? [255, 255, 250] : [206, 201, 186], 0, 5, Z1, O.exit ? 6 : 1)));
+if (O.exit) {
+  const [x0, y0] = P(-5, 11, Z1), [x1, y1] = P(6, 0, Z1);
+  out.push(`<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="#fffbe8" filter="url(#softglow)" opacity="0.9"/>`);
+}
+{
+  // 非常階段の緑の看板
+  const [sx0, sy0] = P(-2, 10.3, Z1 - 0.05), [sx1, sy1] = P(2, 9.3, Z1 - 0.05);
+  out.push(`<rect x="${sx0}" y="${sy0}" width="${sx1 - sx0}" height="${sy1 - sy0}" fill="#18c46a" filter="url(#glow)"/>`);
+  out.push(`<text x="${(sx0 + sx1) / 2}" y="${(sy0 + sy1) / 2}" font-family="Noto Sans JP" font-weight="700" font-size="${(sy1 - sy0) * 0.62}" fill="#fff" text-anchor="middle" dominant-baseline="central">${O.exit ? "出口" : "非常階段"}</text>`);
+  if (!O.exit) {
+    const [px0, py0] = P(-1.5, 8.6, Z1 - 0.05), [px1, py1] = P(1.5, 7.0, Z1 - 0.05);
+    out.push(`<rect x="${px0}" y="${py0}" width="${px1 - px0}" height="${py1 - py0}" fill="${shade([240, 240, 236], 0, 8, Z1)}"/>`);
+    out.push(`<text x="${(px0 + px1) / 2}" y="${(py0 + py1) / 2}" font-family="Noto Sans JP" font-weight="700" font-size="${(py1 - py0) * 0.7}" fill="#1e1e1e" text-anchor="middle" dominant-baseline="central">${O.floorText}</text>`);
+  }
+}
+
+// ドア（左の壁）
+const DOORS = [14, 26, 38, 50, 62, 74];
+DOORS.forEach((dz, i) => {
+  const isRed = O.redDoor === i;
+  const fr = shade([60, 66, 70], -4.9, 4, dz);
+  out.push(quad([-4.95, 0, dz - 2.1], [-4.95, 7.4, dz - 2.1], [-4.95, 7.4, dz + 2.1], [-4.95, 0, dz + 2.1], fr));
+  const base = isRed ? [170, 22, 20] : [86, 106, 112];
+  out.push(quad([-4.85, 0, dz - 1.8], [-4.85, 7, dz - 1.8], [-4.85, 7, dz + 1.8], [-4.85, 0, dz + 1.8], shade(base, -4.85, 4, dz, isRed ? 1.25 : 1)));
+  // ノブ
+  const [kx, ky] = P(-4.6, 3.3, dz + 1.4);
+  out.push(`<circle cx="${kx}" cy="${ky}" r="${O.f * 0.12 / (dz + 1.4)}" fill="${shade([190, 175, 120], -4.6, 3.3, dz + 1.4)}"/>`);
+  // 部屋番号
+  out.push(quad([-4.9, 7.5, dz - 0.7], [-4.9, 8.1, dz - 0.7], [-4.9, 8.1, dz + 0.7], [-4.9, 7.5, dz + 0.7], shade([240, 240, 236], -4.9, 7.8, dz)));
+  // 玄関マット
+  out.push(quad([-4.7, 0.02, dz - 1.6], [-2.5, 0.02, dz - 1.6], [-2.5, 0.02, dz + 1.6], [-4.7, 0.02, dz + 1.6], shade([55, 52, 50], -3.6, 0, dz)));
+});
+
+// 消火器・鉢植え・時計
+{
+  const [ex0, ey0] = P(-4.7, 2, 19.6), [ex1, ey1] = P(-3.9, 0, 20.4);
+  out.push(`<rect x="${ex0}" y="${ey0}" width="${Math.abs(ex1 - ex0)}" height="${ey1 - ey0}" rx="4" fill="${shade([200, 30, 30], -4.3, 1, 20)}"/>`);
+  const [px, py] = P(-4, 0.7, 44), [lx, ly] = P(-4, 2.3, 44);
+  out.push(`<ellipse cx="${px}" cy="${py}" rx="${O.f * 0.7 / 44}" ry="${O.f * 0.7 / 44}" fill="${shade([150, 80, 50], -4, 0.7, 44)}"/>`);
+  out.push(`<circle cx="${lx}" cy="${ly}" r="${O.f * 1.2 / 44}" fill="${shade([60, 120, 50], -4, 2.3, 44)}"/>`);
+  const [cx, cy] = P(-4.85, 8.4, 56);
+  out.push(`<circle cx="${cx}" cy="${cy}" r="${O.f * 1.1 / 56}" fill="${shade([200, 200, 196], -4.85, 8.4, 56)}"/>`);
+}
+
+// 蛍光灯
+[-5, 5, 15, 25, 35, 45, 55, 65, 75, 85].forEach((lz, i) => {
+  if (lz < 3) return;
+  const off = O.lampOff === i;
+  const fog = Math.exp(-Math.max(0, lz - 4) / 60);
+  const col = off ? "#2a2a2c" : hex([255, 246, 222].map((c, k) => FOG[k] + (c - FOG[k]) * fog));
+  out.push(quad([-0.6, 10.88, lz - 2], [0.6, 10.88, lz - 2], [0.6, 10.88, lz + 2], [-0.6, 10.88, lz + 2], col, off ? "" : `filter="url(#glow)"`));
+});
+
+// 人影
+if (O.figure) {
+  const fz = O.figureZ || 82, fx = 1.4;
+  const s = O.f / fz;
+  const [bx, by] = P(fx, 0, fz);
+  const u = s; // 1スタッド = u ピクセル
+  out.push(`<g fill="#020203" opacity="0.96">
+    <rect x="${bx - 0.95 * u}" y="${by - 3.0 * u}" width="${0.85 * u}" height="${3.0 * u}"/>
+    <rect x="${bx + 0.1 * u}" y="${by - 3.0 * u}" width="${0.85 * u}" height="${3.0 * u}"/>
+    <rect x="${bx - 1.05 * u}" y="${by - 5.6 * u}" width="${2.1 * u}" height="${2.7 * u}" rx="${0.3 * u}"/>
+    <rect x="${bx - 1.75 * u}" y="${by - 5.5 * u}" width="${0.65 * u}" height="${3.0 * u}" rx="${0.3 * u}"/>
+    <rect x="${bx + 1.1 * u}" y="${by - 5.5 * u}" width="${0.65 * u}" height="${3.0 * u}" rx="${0.3 * u}"/>
+    <circle cx="${bx}" cy="${by - 6.35 * u}" r="${0.68 * u}"/>
+  </g>`);
+  if (O.eyes) {
+    out.push(`<g fill="#ff2a1e" filter="url(#glow)">
+      <circle cx="${bx - 0.24 * u}" cy="${by - 6.4 * u}" r="${Math.max(1.2, 0.09 * u)}"/>
+      <circle cx="${bx + 0.24 * u}" cy="${by - 6.4 * u}" r="${Math.max(1.2, 0.09 * u)}"/>
+    </g>`);
+  }
+}
+
+// 赤いドアのにじみ
+if (O.redDoor !== null && O.redDoor !== undefined) {
+  const dz = DOORS[O.redDoor];
+  const [rx, ry] = P(-4.85, 3.5, dz);
+  out.push(`<circle cx="${rx}" cy="${ry}" r="${O.f * 2.6 / dz}" fill="#c0140f" opacity="0.22" filter="url(#softglow)"/>`);
+}
+
+out.push(`<rect width="${W}" height="${H}" fill="url(#vignette)"/>`);
+out.push(`<rect width="${W}" height="${H}" filter="url(#grain)" opacity="${W > 600 ? 0.10 : 0.05}"/>`);
+
+const stage = document.getElementById("stage");
+stage.style.width = W + "px";
+stage.style.height = H + "px";
+stage.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${defs}${out.join("")}</svg>`;
+
+// ---------------------------------------------------------------- 文字
+const ov = document.createElement("div");
+ov.className = "overlay";
+const shade2 = (dir, a) => `background: linear-gradient(${dir}, rgba(4,5,8,${a}) 0%, rgba(4,5,8,${a * 0.6}) 40%, rgba(4,5,8,0) 72%);`;
+
+if (V === "thumb1") {
+  ov.innerHTML = `
+    <div class="overlay" style="${shade2("90deg", 0.92)}"></div>
+    <div style="position:absolute; left:120px; top:250px;">
+      <div class="sans" style="font-size:44px; font-weight:500; letter-spacing:.12em; opacity:.9;">いつもと違ったら、引き返せ。</div>
+      <div class="rule" style="width:96px; margin:34px 0 30px;"></div>
+      <div class="title" style="font-size:250px;">異変<br>団地</div>
+    </div>`;
+} else if (V === "thumb2") {
+  ov.innerHTML = `
+    <div class="overlay" style="${shade2("270deg", 0.92)}"></div>
+    <div style="position:absolute; right:110px; top:260px; text-align:right;">
+      <div class="title" style="font-size:118px; line-height:1.25;">この廊下、<br>どこか<span style="color:#e0362c">おかしい</span>。</div>
+      <div class="rule" style="width:96px; margin:40px 0 34px auto;"></div>
+      <div class="sans" style="font-size:52px; font-weight:700; letter-spacing:.06em;">異変は全30種類</div>
+    </div>`;
+} else if (V === "thumb3") {
+  ov.innerHTML = `
+    <div class="overlay" style="background: linear-gradient(0deg, rgba(4,5,8,.95) 0%, rgba(4,5,8,.6) 30%, rgba(4,5,8,0) 55%);"></div>
+    <div style="position:absolute; left:0; right:0; bottom:110px; text-align:center;">
+      <div class="title" style="font-size:150px;">10階から、外へ。</div>
+      <div style="margin-top:44px; display:flex; gap:26px; justify-content:center; font-size:40px;">
+        <span class="chip">ランキング</span><span class="chip">異変図鑑</span><span class="chip">ヘッドホン推奨</span>
+      </div>
+    </div>`;
+} else if (V === "icon") {
+  ov.innerHTML = `
+    <div class="overlay" style="background: linear-gradient(0deg, rgba(4,5,8,.96) 0%, rgba(4,5,8,.75) 22%, rgba(4,5,8,0) 42%);"></div>
+    <div style="position:absolute; left:0; right:0; bottom:58px; text-align:center;">
+      <div class="title" style="font-size:98px;">異変団地</div>
+    </div>`;
+}
+stage.appendChild(ov);
+document.fonts.ready.then(() => { document.body.dataset.ready = "1"; });
+</script>
+</body>
+</html>
