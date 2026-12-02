@@ -1,0 +1,252 @@
+--!strict
+-- ガレージの操作(強化・限界突破・名前・塗装)。コストの計算と支払いはすべてサーバーで行う。
+-- クライアントは Remotes.Garage(RemoteFunction)を呼び、結果として最新の状態を受け取る。
+-- コインなどが別の理由(レース報酬など)で変わったときは Remotes.PlayerState で状態を送る。
+
+local AnalyticsService = game:GetService("AnalyticsService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CarConfig = require(Shared:WaitForChild("CarConfig"))
+local Balance = require(Shared:WaitForChild("Balance"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
+local CarService = require(script.Parent:WaitForChild("CarService"))
+
+local NAME_MAX_LENGTH = 16
+local MIN_CALL_INTERVAL = 0.1
+
+local GarageService = {}
+local lastCall: { [Player]: number } = {}
+local stateEvent: RemoteEvent
+
+local function logFunnel(player: Player, step: number, name: string)
+	pcall(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
+	end)
+end
+
+local function selected(data: DataService.PlayerData): (string, CarConfig.CarDef, DataService.OwnedCar)
+	local carId = data.selectedCar
+	local def = CarConfig.Cars[carId]
+	if not def then
+		carId = CarConfig.DefaultCarId
+		def = CarConfig.Cars[carId]
+	end
+	local owned = data.cars[carId]
+	if not owned then
+		owned = DataService.NewCar()
+		data.cars[carId] = owned
+	end
+	return carId, def, owned
+end
+
+-- クライアントに渡す状態(表示に必要なものだけ。コストもここで計算して渡す)
+function GarageService.BuildState(data: DataService.PlayerData): { [string]: any }
+	local carId, def, owned = selected(data)
+	local cap = Balance.PartCap(owned.stars)
+	local stats = Balance.ComputeStats(def, owned.parts)
+	local maxStats = Balance.ComputeStats(def, { engine = 20, transmission = 20, suspension = 20, nitro = 20 })
+
+	local parts = {}
+	for _, part in Balance.Parts do
+		local level = owned.parts[part.id] or 1
+		table.insert(parts, {
+			id = part.id,
+			name = part.name,
+			statName = part.statName,
+			stat = (stats :: any)[part.stat],
+			statBase = (def.base :: any)[part.stat],
+			statMax = (def.max :: any)[part.stat],
+			level = level,
+			cap = cap,
+			cost = if level < cap then Balance.UpgradeCost(def.class, level) else nil,
+		})
+	end
+
+	return {
+		coins = data.coins,
+		gems = data.gems,
+		blueprints = data.blueprints[def.class] or 0,
+		sessionOnly = false,
+		tutorialDone = data.flags.garageTutorialDone == true,
+		named = owned.nickname ~= "",
+		car = {
+			id = carId,
+			name = def.name,
+			class = def.class,
+			kind = def.kind,
+			nickname = owned.nickname,
+			paint = owned.paint,
+			stars = owned.stars,
+			cap = cap,
+			pi = Balance.PI(stats),
+			maxPi = Balance.PI(maxStats),
+			parts = parts,
+			limitBreak = Balance.LimitBreakCost(def.class, owned.stars),
+			-- すべてのパーツが上限に届いたら限界突破を案内する
+			atCap = (function()
+				for _, part in Balance.Parts do
+					if (owned.parts[part.id] or 1) < cap then
+						return false
+					end
+				end
+				return true
+			end)(),
+		},
+	}
+end
+
+local function refreshCar(player: Player, data: DataService.PlayerData)
+	local _, stats = CarService.ComputeSelectedStats(data)
+	CarService.ApplyStats(player, stats)
+end
+
+local function filterName(player: Player, text: string): string?
+	local ok, result = pcall(function()
+		local filtered = TextService:FilterStringAsync(text, player.UserId)
+		return filtered:GetNonChatStringForBroadcastAsync()
+	end)
+	if ok then
+		return result
+	end
+	return nil
+end
+
+type Result = { ok: boolean, error: string?, state: { [string]: any }? }
+
+local function handle(player: Player, request: any): Result
+	if typeof(request) ~= "table" or type(request.action) ~= "string" then
+		return { ok = false, error = "不正なリクエストです" }
+	end
+	-- 連打対策(状態の取得とチュートリアル完了は対象外)
+	if request.action ~= "GetState" and request.action ~= "FinishTutorial" then
+		local now = os.clock()
+		if lastCall[player] and now - lastCall[player] < MIN_CALL_INTERVAL then
+			return { ok = false, error = "少し待ってからもう一度試してください" }
+		end
+		lastCall[player] = now
+	end
+
+	local data = DataService.Get(player)
+	if not data then
+		return { ok = false, error = "データを読み込み中です" }
+	end
+	local _, def, owned = selected(data)
+	local action = request.action
+
+	if action == "GetState" then
+		if request.opened == true then
+			logFunnel(player, 5, "GarageOpened")
+		end
+	elseif action == "Upgrade" then
+		local partId = request.part
+		local valid = false
+		for _, part in Balance.Parts do
+			if part.id == partId then
+				valid = true
+			end
+		end
+		if not valid then
+			return { ok = false, error = "不正なパーツです" }
+		end
+		local level = owned.parts[partId] or 1
+		if level >= Balance.PartCap(owned.stars) then
+			return { ok = false, error = "限界突破でLv上限を上げましょう" }
+		end
+		local cost = Balance.UpgradeCost(def.class, level) :: number
+		if data.coins < cost then
+			return { ok = false, error = ("コインがあと %d 足りません"):format(cost - data.coins) }
+		end
+		data.coins -= cost
+		owned.parts[partId] = level + 1
+		refreshCar(player, data)
+		if data.flags.firstUpgrade ~= true then
+			data.flags.firstUpgrade = true
+			logFunnel(player, 6, "FirstUpgrade")
+		end
+	elseif action == "LimitBreak" then
+		local cost = Balance.LimitBreakCost(def.class, owned.stars)
+		if not cost then
+			return { ok = false, error = "すでに最大まで突破しています" }
+		end
+		local have = data.blueprints[def.class] or 0
+		if have < cost.blueprints then
+			return { ok = false, error = ("設計図があと %d 枚必要です"):format(cost.blueprints - have) }
+		end
+		if data.coins < cost.coins then
+			return { ok = false, error = ("コインがあと %d 足りません"):format(cost.coins - data.coins) }
+		end
+		data.blueprints[def.class] = have - cost.blueprints
+		data.coins -= cost.coins
+		owned.stars += 1
+	elseif action == "Rename" then
+		if type(request.name) ~= "string" then
+			return { ok = false, error = "名前を入力してください" }
+		end
+		local trimmed = string.gsub(request.name, "^%s+", "")
+		trimmed = string.gsub(trimmed, "%s+$", "")
+		local length = utf8.len(trimmed)
+		if not length or length < 1 or length > NAME_MAX_LENGTH then
+			return { ok = false, error = ("名前は1〜%d文字にしてください"):format(NAME_MAX_LENGTH) }
+		end
+		local filtered = filterName(player, trimmed)
+		if not filtered then
+			return { ok = false, error = "名前を確認できませんでした。もう一度試してください" }
+		end
+		local firstName = owned.nickname == ""
+		owned.nickname = filtered
+		CarService.ApplyLook(player, owned.paint, owned.nickname)
+		if firstName then
+			logFunnel(player, 7, "CarNamed")
+		end
+	elseif action == "Paint" then
+		local index = request.paint
+		if type(index) ~= "number" or not CarConfig.Paints[index] then
+			return { ok = false, error = "不正な色です" }
+		end
+		owned.paint = index
+		CarService.ApplyLook(player, owned.paint, owned.nickname)
+	elseif action == "FinishTutorial" then
+		data.flags.garageTutorialDone = true
+	else
+		return { ok = false, error = "不明な操作です" }
+	end
+
+	if action ~= "GetState" then
+		DataService.Changed(player)
+	end
+	local state = GarageService.BuildState(data)
+	state.sessionOnly = DataService.IsSessionOnly(player)
+	return { ok = true, state = state }
+end
+
+function GarageService.Start()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
+	remotes.Name = "Remotes"
+	remotes.Parent = ReplicatedStorage
+
+	local garage = Instance.new("RemoteFunction")
+	garage.Name = "Garage"
+	garage.OnServerInvoke = handle
+	garage.Parent = remotes
+
+	stateEvent = Instance.new("RemoteEvent")
+	stateEvent.Name = "PlayerState"
+	stateEvent.Parent = remotes
+
+	-- コインなどが変わったら画面上部の表示を更新する
+	DataService.OnChanged(function(player, data)
+		if player.Parent then
+			local state = GarageService.BuildState(data)
+			state.sessionOnly = DataService.IsSessionOnly(player)
+			stateEvent:FireClient(player, state)
+		end
+	end)
+
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastCall[player] = nil
+	end)
+end
+
+return GarageService

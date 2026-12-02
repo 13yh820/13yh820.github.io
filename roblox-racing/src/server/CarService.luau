@@ -7,8 +7,11 @@ local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CarConfig = require(Shared:WaitForChild("CarConfig"))
+local Balance = require(Shared:WaitForChild("Balance"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
 
 local GHOST_SECONDS = 5
 local CHECK_INTERVAL = 0.5
@@ -96,6 +99,68 @@ function CarService.Teleport(player: Player, cframe: CFrame)
 	end)
 end
 
+-- 選択中の車の強化後ステータス(保存データから計算)
+function CarService.ComputeSelectedStats(data: DataService.PlayerData): (string, CarConfig.Stats)
+	local carId = data.selectedCar
+	local def = CarConfig.Cars[carId]
+	if not def then
+		carId = CarConfig.DefaultCarId
+		def = CarConfig.Cars[carId]
+	end
+	local owned = data.cars[carId] or DataService.NewCar()
+	return carId, Balance.ComputeStats(def, owned.parts)
+end
+
+-- 強化の結果を走っている車に反映する(クライアントは属性の変化を見てチューニングを作り直す)
+function CarService.ApplyStats(player: Player, stats: CarConfig.Stats)
+	local record = records[player]
+	if not record then
+		return
+	end
+	record.stats = stats
+	record.model:SetAttribute("Speed", stats.speed)
+	record.model:SetAttribute("Accel", stats.accel)
+	record.model:SetAttribute("Handling", stats.handling)
+	record.model:SetAttribute("Nitro", stats.nitro)
+end
+
+function CarService.ApplyLook(player: Player, paint: number, nickname: string)
+	local record = records[player]
+	if not record then
+		return
+	end
+	local entry = CarConfig.Paints[paint] or CarConfig.Paints[1]
+	record.chassis.Color = entry.color
+	record.model:SetAttribute("Nickname", nickname)
+end
+
+-- 車の上に愛車の名前を表示する(全員に見える)
+local function addNameplate(model: Model, chassis: BasePart)
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "Nameplate"
+	billboard.Size = UDim2.fromOffset(200, 32)
+	billboard.StudsOffset = Vector3.new(0, 4.5, 0)
+	billboard.MaxDistance = 120
+	billboard.AlwaysOnTop = false
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 1)
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextStrokeTransparency = 0.4
+	text.Parent = billboard
+	local function refresh()
+		local nickname = model:GetAttribute("Nickname") :: string?
+		text.Text = nickname or ""
+		billboard.Enabled = nickname ~= nil and nickname ~= ""
+	end
+	model:GetAttributeChangedSignal("Nickname"):Connect(refresh)
+	refresh()
+	billboard.Adornee = chassis
+	billboard.Parent = chassis
+end
+
 local function removeCar(player: Player)
 	local record = records[player]
 	if record then
@@ -107,23 +172,26 @@ end
 local function spawnCar(player: Player, character: Model)
 	removeCar(player)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	local carId = CarConfig.DefaultCarId -- TODO: DataStoreから選択中の車と強化後のステータスを読む
-	local base = CarConfig.Cars[carId]
-	local stats: CarConfig.Stats = {
-		speed = base.speed,
-		accel = base.accel,
-		handling = base.handling,
-		nitro = base.nitro,
-	}
+	local data = DataService.Wait(player)
+	if not data or not character.Parent then
+		return
+	end
+	local carId, stats = CarService.ComputeSelectedStats(data)
+	local owned = data.cars[carId] or DataService.NewCar()
+	local paint = CarConfig.Paints[owned.paint] or CarConfig.Paints[1]
 
 	local model, chassis, seat = CarBuilder.Build({
 		name = "Car_" .. player.UserId,
 		ownerUserId = player.UserId,
 		carId = carId,
 		stats = stats,
-		color = Color3.fromRGB(230, 70, 60),
+		color = paint.color,
 		withSeat = true,
 	})
+	if owned.nickname ~= "" then
+		model:SetAttribute("Nickname", owned.nickname)
+	end
+	addNameplate(model, chassis)
 	model:PivotTo(getSpawnCFrame(player))
 	model.Parent = carsFolder
 

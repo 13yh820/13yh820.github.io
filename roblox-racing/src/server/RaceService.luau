@@ -15,7 +15,9 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CarConfig = require(Shared:WaitForChild("CarConfig"))
+local Balance = require(Shared:WaitForChild("Balance"))
 local Courses = require(Shared:WaitForChild("Courses"))
+local DataService = require(script.Parent:WaitForChild("DataService"))
 local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
@@ -133,23 +135,40 @@ local function finishRace(race: Race, raceTime: number)
 		end
 	end
 
-	local course = race.course
-	local firstWin = position == 1 and player:GetAttribute("HasWon") ~= true
-	local coins = math.floor(course.reward * Courses.PlaceMultiplier[position] + 0.5)
+	local data = DataService.Get(player)
+	if not data then
+		destroyRace(race)
+		return
+	end
+
+	-- 報酬はいま乗っている車のクラスで決まる(バランス表のレース報酬 × 順位倍率)
+	local car = CarService.GetCar(player)
+	local carDef = CarConfig.Cars[(car and car:GetAttribute("CarId") :: string?) or CarConfig.DefaultCarId]
+		or CarConfig.Cars[CarConfig.DefaultCarId]
+	local classInfo = Balance.Classes[carDef.class]
+	local firstWin = position == 1 and data.flags.hasWon ~= true
+	local coins = math.floor(classInfo.raceReward * Courses.PlaceMultiplier[position] + 0.5)
 	if firstWin then
 		coins += Courses.FirstWinBonus
-		player:SetAttribute("HasWon", true)
+		data.flags.hasWon = true
 	end
-	-- TODO: DataStore に保存する(今はセッション中だけ有効な属性)
-	player:SetAttribute("Coins", (player:GetAttribute("Coins") :: number? or 0) + coins)
+	local blueprints = Balance.BlueprintsByPlace[position] or 0
+
+	data.coins += coins
+	data.blueprints[carDef.class] = (data.blueprints[carDef.class] or 0) + blueprints
+	data.stats.races += 1
+	if position == 1 then
+		data.stats.wins += 1
+	end
 
 	if race.scripted then
-		player:SetAttribute("FirstRaceDone", true)
+		data.flags.firstRaceDone = true
 		logFunnel(player, 3, "FirstRaceFinished")
 		if position == 1 then
 			logFunnel(player, 4, "FirstRaceWon")
 		end
 	end
+	DataService.Changed(player)
 
 	remote:FireClient(player, {
 		kind = "Finish",
@@ -157,8 +176,10 @@ local function finishRace(race: Race, raceTime: number)
 		total = #race.ais + 1,
 		time = raceTime,
 		coins = coins,
+		blueprints = blueprints,
 		firstWin = firstWin,
-		totalCoins = player:GetAttribute("Coins"),
+		firstRace = race.scripted,
+		totalCoins = data.coins,
 	})
 
 	task.delay(CLEANUP_DELAY, function()
@@ -306,7 +327,8 @@ function RaceService.Start()
 
 	CarService.OnCarSpawned(function(player, _model)
 		logFunnel(player, 1, "CarSpawned")
-		if player:GetAttribute("FirstRaceDone") ~= true then
+		local data = DataService.Get(player)
+		if data and data.flags.firstRaceDone ~= true then
 			task.wait(1.5) -- クライアントの準備を待つ
 			if player.Parent then
 				RaceService.StartRace(player, true)

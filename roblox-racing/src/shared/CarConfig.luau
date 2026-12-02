@@ -108,18 +108,43 @@ CarConfig.Base = {
 	uprightAssist = 4,
 } :: Tuning
 
--- 車種マスタの「初期ステータス」と同じ値。強化後の値はサーバーが渡す。
-CarConfig.Cars = {
-	MiniPop = { name = "ミニポップ", class = "D", speed = 128, accel = 158, handling = 172, nitro = 142 },
-	CityRunner = { name = "シティランナー", class = "D", speed = 165, accel = 142, handling = 142, nitro = 150 },
-	StreetSedan = { name = "ストリートセダン", class = "C", speed = 326, accel = 310, handling = 294, nitro = 310 },
-	TurboCoupeR = { name = "ターボクーペR", class = "B", speed = 494, accel = 540, handling = 423, nitro = 423 },
-	GTBlaze = { name = "GTブレイズ", class = "A", speed = 713, accel = 620, handling = 558, nitro = 589 },
-	VeloceV8 = { name = "ヴェローチェV8", class = "S", speed = 847, accel = 808, handling = 732, nitro = 693 },
-	AstraV12 = { name = "アストラV12", class = "SS", speed = 990, accel = 900, handling = 855, nitro = 855 },
+export type CarDef = {
+	name: string,
+	class: string,
+	kind: string,
+	base: Stats, -- 全パーツ Lv1
+	max: Stats, -- 全パーツ Lv20
 }
 
+-- バランス表「車種マスタ」と同じ値
+CarConfig.Cars = {
+	MiniPop = { name = "ミニポップ", class = "D", kind = "軽ハッチ/旋回型", base = { speed = 128, accel = 158, handling = 172, nitro = 142 }, max = { speed = 289, accel = 357, handling = 391, nitro = 323 } },
+	CityRunner = { name = "シティランナー", class = "D", kind = "コンパクト/バランス型", base = { speed = 165, accel = 142, handling = 142, nitro = 150 }, max = { speed = 374, accel = 323, handling = 323, nitro = 340 } },
+	StreetSedan = { name = "ストリートセダン", class = "C", kind = "セダン/バランス型", base = { speed = 326, accel = 310, handling = 294, nitro = 310 }, max = { speed = 525, accel = 500, handling = 475, nitro = 500 } },
+	RoadsterLT = { name = "ロードスターLT", class = "C", kind = "オープン2シーター/旋回型", base = { speed = 279, accel = 310, handling = 372, nitro = 279 }, max = { speed = 450, accel = 500, handling = 600, nitro = 450 } },
+	TurboCoupeR = { name = "ターボクーペR", class = "B", kind = "ターボクーペ/加速型", base = { speed = 494, accel = 540, handling = 423, nitro = 423 }, max = { speed = 693, accel = 759, handling = 594, nitro = 594 } },
+	RallyHatchX = { name = "ラリーハッチX", class = "B", kind = "ラリー/旋回型", base = { speed = 423, accel = 494, handling = 517, nitro = 446 }, max = { speed = 594, accel = 693, handling = 726, nitro = 627 } },
+	GTBlaze = { name = "GTブレイズ", class = "A", kind = "GTクーペ/最高速型", base = { speed = 713, accel = 620, handling = 558, nitro = 589 }, max = { speed = 931, accel = 810, handling = 729, nitro = 770 } },
+	SliderFR = { name = "スライダーFR", class = "A", kind = "FRスポーツ/ドリフト型", base = { speed = 589, accel = 589, handling = 744, nitro = 558 }, max = { speed = 770, accel = 770, handling = 972, nitro = 729 } },
+	VeloceV8 = { name = "ヴェローチェV8", class = "S", kind = "スーパーカー/最高速型", base = { speed = 847, accel = 808, handling = 732, nitro = 693 }, max = { speed = 1045, accel = 998, handling = 902, nitro = 855 } },
+	BoltEVS = { name = "ボルトEV-S", class = "S", kind = "EVスーパー/加速型", base = { speed = 693, accel = 924, handling = 732, nitro = 732 }, max = { speed = 855, accel = 1140, handling = 902, nitro = 902 } },
+	AstraV12 = { name = "アストラV12", class = "SS", kind = "ハイパーカー/最高速型", base = { speed = 990, accel = 900, handling = 855, nitro = 855 }, max = { speed = 1188, accel = 1080, handling = 1026, nitro = 1026 } },
+	ProtoLMP = { name = "プロトLMP", class = "SS", kind = "プロトタイプ/旋回型", base = { speed = 900, accel = 900, handling = 990, nitro = 810 }, max = { speed = 1080, accel = 1080, handling = 1188, nitro = 972 } },
+} :: { [string]: CarDef }
+
 CarConfig.DefaultCarId = "MiniPop"
+
+-- 塗装の色(ガレージで選べる。番号で保存する)
+CarConfig.Paints = {
+	{ name = "レッド", color = Color3.fromRGB(230, 70, 60) },
+	{ name = "ブルー", color = Color3.fromRGB(50, 120, 235) },
+	{ name = "イエロー", color = Color3.fromRGB(250, 205, 40) },
+	{ name = "グリーン", color = Color3.fromRGB(60, 190, 110) },
+	{ name = "ホワイト", color = Color3.fromRGB(240, 240, 240) },
+	{ name = "ブラック", color = Color3.fromRGB(35, 35, 40) },
+	{ name = "オレンジ", color = Color3.fromRGB(250, 130, 30) },
+	{ name = "パープル", color = Color3.fromRGB(140, 80, 220) },
+}
 
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t

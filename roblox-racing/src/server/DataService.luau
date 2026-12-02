@@ -1,0 +1,279 @@
+--!strict
+-- プレイヤーデータの読み込みと保存(DataStoreService)。
+--
+-- - セッションロック: 同じプレイヤーが別サーバーに入っても二重に書き込まないよう、
+--   読み込み時にロックを取り、自動保存のたびに更新し、退出時に外す
+-- - 自動保存は60秒ごと、退出時とサーバー終了時(BindToClose)にも保存
+-- - 足りない項目は既定値で補う(後から項目を増やしても古いデータが壊れない)
+-- - Studio で「APIサービスへのアクセス」が無効なときは保存せず、セッション中だけ動かす
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local CarConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CarConfig"))
+
+local STORE_NAME = "PlayerData_v1"
+local AUTOSAVE_INTERVAL = 60
+local LOCK_TIMEOUT = 180 -- この秒数より古いロックは、落ちたサーバーのものとみなして奪う
+local LOAD_ATTEMPTS = 5
+local RETRY_DELAY = 4
+
+export type OwnedCar = {
+	parts: { [string]: number },
+	stars: number,
+	nickname: string,
+	paint: number,
+}
+
+export type PlayerData = {
+	version: number,
+	coins: number,
+	gems: number,
+	blueprints: { [string]: number }, -- クラスごと
+	selectedCar: string,
+	cars: { [string]: OwnedCar },
+	flags: { [string]: boolean }, -- firstRaceDone, hasWon, garageTutorialDone など
+	stats: { races: number, wins: number },
+}
+
+local DataService = {}
+
+local loaded: { [Player]: PlayerData } = {}
+local sessionOnly: { [Player]: boolean } = {}
+local waiting: { [Player]: { thread } } = {}
+local changedCallbacks: { (Player, PlayerData) -> () } = {}
+
+local store: DataStore? = nil
+
+local function newCar(): OwnedCar
+	return {
+		parts = { engine = 1, transmission = 1, suspension = 1, nitro = 1 },
+		stars = 0,
+		nickname = "",
+		paint = 1,
+	}
+end
+
+local function defaultData(): PlayerData
+	return {
+		version = 1,
+		coins = 0,
+		gems = 0,
+		blueprints = { D = 0, C = 0, B = 0, A = 0, S = 0, SS = 0 },
+		selectedCar = CarConfig.DefaultCarId,
+		cars = { [CarConfig.DefaultCarId] = newCar() },
+		flags = {},
+		stats = { races = 0, wins = 0 },
+	}
+end
+
+-- 既定値にある項目が無ければ補う(入れ子のテーブルも)
+local function reconcile(target: { [any]: any }, template: { [any]: any })
+	for key, value in template do
+		if target[key] == nil then
+			target[key] = if type(value) == "table" then table.clone(value) else value
+		elseif type(value) == "table" and type(target[key]) == "table" then
+			reconcile(target[key], value)
+		end
+	end
+end
+
+local function key(player: Player): string
+	return "u_" .. player.UserId
+end
+
+local function strip(data: PlayerData): { [string]: any }
+	local copy = table.clone(data) :: any
+	copy._lock = nil
+	return copy
+end
+
+local function notifyChanged(player: Player)
+	local data = loaded[player]
+	if data then
+		for _, callback in changedCallbacks do
+			task.spawn(callback, player, data)
+		end
+	end
+end
+
+local function load(player: Player): (PlayerData, boolean)
+	if not store then
+		return defaultData(), true
+	end
+	for attempt = 1, LOAD_ATTEMPTS do
+		local steal = attempt == LOAD_ATTEMPTS
+		local lockedByOther = false
+		local ok, result = pcall(function()
+			return (store :: DataStore):UpdateAsync(key(player), function(old)
+				local data = old or defaultData()
+				local lock = data._lock
+				if lock and lock.job ~= game.JobId and os.time() - lock.time < LOCK_TIMEOUT and not steal then
+					lockedByOther = true
+					return nil -- 書き込まずに中断
+				end
+				data._lock = { job = game.JobId, time = os.time() }
+				return data
+			end)
+		end)
+		if ok and result then
+			local data = strip(result) :: any
+			reconcile(data, defaultData())
+			return data :: PlayerData, false
+		elseif not ok then
+			local message = tostring(result)
+			warn(("[DataService] 読み込み失敗 (%d/%d): %s"):format(attempt, LOAD_ATTEMPTS, message))
+			-- Studio でAPIアクセスが無効なときは何度試しても失敗するので、すぐ保存なしで始める
+			if string.find(message, "403") or string.find(message, "Studio") then
+				break
+			end
+		elseif lockedByOther then
+			warn(("[DataService] 別サーバーがデータを使用中のため待機 (%d/%d)"):format(attempt, LOAD_ATTEMPTS))
+		end
+		task.wait(RETRY_DELAY)
+	end
+	-- 読めなかった場合は保存しないモードで遊ばせる(空のデータで上書きしないため)
+	warn("[DataService] データを読み込めなかったため、このセッションは保存しません: " .. player.Name)
+	return defaultData(), true
+end
+
+local function save(player: Player, release: boolean)
+	local data = loaded[player]
+	if not data or sessionOnly[player] or not store then
+		return
+	end
+	local payload = strip(data)
+	local ok, err = pcall(function()
+		(store :: DataStore):UpdateAsync(key(player), function(old)
+			local lock = old and old._lock
+			if lock and lock.job ~= game.JobId then
+				return nil -- ロックを奪われていたら書かない
+			end
+			local out = table.clone(payload)
+			out._lock = if release then nil else { job = game.JobId, time = os.time() }
+			return out
+		end)
+	end)
+	if not ok then
+		warn("[DataService] 保存失敗: " .. tostring(err))
+	end
+end
+
+function DataService.Get(player: Player): PlayerData?
+	return loaded[player]
+end
+
+-- データの読み込みが終わるまで待つ(退出したら nil)
+function DataService.Wait(player: Player): PlayerData?
+	local data = loaded[player]
+	if data then
+		return data
+	end
+	if not player.Parent then
+		return nil
+	end
+	local list = waiting[player] or {}
+	waiting[player] = list
+	table.insert(list, coroutine.running())
+	return coroutine.yield()
+end
+
+-- データを変えたら呼ぶ(クライアントへの通知に使う)
+function DataService.Changed(player: Player)
+	notifyChanged(player)
+end
+
+function DataService.OnChanged(callback: (Player, PlayerData) -> ())
+	table.insert(changedCallbacks, callback)
+end
+
+function DataService.IsSessionOnly(player: Player): boolean
+	return sessionOnly[player] == true
+end
+
+function DataService.NewCar(): OwnedCar
+	return newCar()
+end
+
+local function resume(player: Player, data: PlayerData?)
+	local list = waiting[player]
+	waiting[player] = nil
+	if list then
+		for _, thread in list do
+			task.spawn(thread, data)
+		end
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local data, onlySession = load(player)
+	if not player.Parent then
+		-- 読み込み中に退出した場合はロックだけ外す
+		loaded[player] = data
+		sessionOnly[player] = onlySession
+		save(player, true)
+		loaded[player] = nil
+		sessionOnly[player] = nil
+		resume(player, nil)
+		return
+	end
+	loaded[player] = data
+	sessionOnly[player] = onlySession
+	player:SetAttribute("SessionOnlyData", onlySession)
+	resume(player, data)
+	notifyChanged(player)
+end
+
+local function onPlayerRemoving(player: Player)
+	save(player, true)
+	loaded[player] = nil
+	sessionOnly[player] = nil
+	resume(player, nil)
+end
+
+function DataService.Start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[DataService] DataStore を使えません(Studio では『APIサービスへのStudioアクセスを有効化』が必要): " .. tostring(result))
+	end
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, p in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, p)
+	end
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			for player in loaded do
+				task.spawn(save, player, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		if RunService:IsStudio() and not store then
+			return
+		end
+		local pending = 0
+		for player in loaded do
+			pending += 1
+			task.spawn(function()
+				save(player, true)
+				pending -= 1
+			end)
+		end
+		local started = os.clock()
+		while pending > 0 and os.clock() - started < 25 do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return DataService

@@ -16,6 +16,8 @@ export type CameraController = typeof(setmetatable(
 		fov: number,
 		shakeTime: number,
 		bindName: string,
+		-- ガレージなどで別のカメラにしたいときに設定する(nil を返せば通常のカメラ)
+		override: ((dt: number) -> CFrame?)?,
 	},
 	CameraController
 ))
@@ -49,6 +51,7 @@ function CameraController.new(chassis: BasePart): CameraController
 		fov = BASE_FOV,
 		shakeTime = 0,
 		bindName = "RacingCamera",
+		override = nil,
 	}, CameraController)
 	return self
 end
@@ -61,6 +64,18 @@ function CameraController.Start(self: CameraController, getTelemetry: () -> any)
 end
 
 function CameraController._update(self: CameraController, dt: number, telemetry: any)
+	if self.override then
+		local cf = self.override(dt)
+		if cf then
+			-- 通常カメラに戻ったとき飛ばないよう、位置も合わせておく
+			self.position = cf.Position
+			self.lookAt = cf.Position + cf.LookVector * 10
+			self.fov = dampNumber(self.fov, 60, FOV_SHARPNESS, dt)
+			self.camera.FieldOfView = self.fov
+			self.camera.CFrame = cf
+			return
+		end
+	end
 	local chassis = self.chassis
 	local cf = chassis.CFrame
 	local velocity = chassis.AssemblyLinearVelocity

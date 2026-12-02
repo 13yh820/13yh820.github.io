@@ -29,6 +29,7 @@ export type RaceClient = typeof(setmetatable(
 		nitroLearned: boolean,
 		driftHeld: number,
 		onPerfectStart: (() -> ())?,
+		onOpenGarage: (() -> ())?,
 		connection: RBXScriptConnection?,
 	},
 	RaceClient
@@ -162,6 +163,7 @@ function RaceClient.new(): RaceClient
 		nitroLearned = false,
 		driftHeld = 0,
 		onPerfectStart = nil,
+		onOpenGarage = nil,
 		connection = nil,
 	}, RaceClient)
 
@@ -279,13 +281,20 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 		TextColor3 = Color3.fromRGB(255, 220, 90),
 		Text = "+0 コイン",
 	})
+	local extras = {}
+	if (message.blueprints or 0) > 0 then
+		table.insert(extras, ("設計図 +%d"):format(message.blueprints))
+	end
 	if message.firstWin then
+		table.insert(extras, "初勝利ボーナス込み!")
+	end
+	if #extras > 0 then
 		label(result, {
 			Position = UDim2.fromScale(0.05, 0.53),
 			Size = UDim2.fromScale(0.9, 0.07),
 			Font = Enum.Font.GothamBold,
 			TextColor3 = Color3.fromRGB(120, 230, 160),
-			Text = "初勝利ボーナス込み!",
+			Text = table.concat(extras, "  "),
 		})
 	end
 
@@ -295,9 +304,24 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 		result.Visible = false
 		self.remote:FireServer({ kind = "Rematch" })
 	end)
+	-- 初戦の後はガレージへ進むのが次の一歩なので目立たせる
+	if message.firstRace then
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(255, 235, 120)
+		stroke.Thickness = 3
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = garage
+		TweenService:Create(
+			stroke,
+			TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Transparency = 0.8 }
+		):Play()
+	end
 	garage.Activated:Connect(function()
-		-- TODO: ガレージ画面(強化と試走)につなぐ
-		garage.Text = "準備中"
+		result.Visible = false
+		if self.onOpenGarage then
+			self.onOpenGarage()
+		end
 	end)
 
 	-- コインはカウントアップで見せる
@@ -317,6 +341,20 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 		end)
 		tween:Play()
 	end)
+end
+
+-- 通常のレース(AI 3台)に出る
+function RaceClient.RequestRace(self: RaceClient)
+	if self.goTime ~= nil then
+		return
+	end
+	self.result.Visible = false
+	self.remote:FireServer({ kind = "Rematch" })
+end
+
+-- カウントダウンからゴールまで
+function RaceClient.IsRacing(self: RaceClient): boolean
+	return self.goTime ~= nil
 end
 
 -- カウントダウン中は操作を止める

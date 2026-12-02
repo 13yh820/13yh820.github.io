@@ -13,6 +13,7 @@ local CameraController = require(script.Parent:WaitForChild("CameraController"))
 local VehicleEffects = require(script.Parent:WaitForChild("VehicleEffects"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
 local RaceClient = require(script.Parent:WaitForChild("RaceClient"))
+local GarageClient = require(script.Parent:WaitForChild("GarageClient"))
 
 local PERFECT_START_BOOST = 1.2
 local NO_INPUT: VehicleController.Input = { throttle = 0, brake = 0, steer = 0, drift = false, nitro = false }
@@ -48,6 +49,15 @@ VehicleEffects.StartRemoteWheels(player.UserId)
 
 -- レースの画面は車が作り直されても使い続ける(サーバーからの通知を取りこぼさないため)
 local race = RaceClient.new()
+local garage = GarageClient.new(function()
+	return not race:IsRacing()
+end)
+race.onOpenGarage = function()
+	garage:Open()
+end
+garage.onRace = function()
+	race:RequestRace()
+end
 
 local active: { cleanup: () -> () }? = nil
 
@@ -90,6 +100,12 @@ local function startDriving(model: Model)
 	camera:Start(function()
 		return telemetry
 	end)
+	garage:Attach(model.PrimaryPart :: BasePart, camera)
+
+	-- ガレージで強化したら、サーバーが属性を書き換える → チューニングを作り直す
+	local function refreshTuning()
+		controller.tuning = CarConfig.BuildTuning(readStats(model))
+	end
 
 	local connections = {
 		-- 物理の直前に力を加える。カウントダウン中は入力を止める(サスペンションは動かし続ける)
@@ -98,7 +114,8 @@ local function startDriving(model: Model)
 				controller:Reset()
 			end
 			latestInput = input:Read()
-			controller:Step(dt, if race:IsLocked() then NO_INPUT else latestInput)
+			local locked = race:IsLocked() or garage:IsOpen()
+			controller:Step(dt, if locked then NO_INPUT else latestInput)
 		end),
 		-- 描画の直前に見た目を更新する
 		RunService.PreRender:Connect(function(dt)
@@ -106,7 +123,17 @@ local function startDriving(model: Model)
 			effects:Update(dt, telemetry)
 			hud:Update(telemetry)
 			race:Update(dt, latestInput, telemetry)
+			-- レース中は上部のボタンを隠し、ガレージは閉じる
+			local racing = race:IsRacing()
+			garage:SetTopBarVisible(not racing)
+			if racing and garage:IsOpen() then
+				garage:Close()
+			end
 		end),
+		model:GetAttributeChangedSignal("Speed"):Connect(refreshTuning),
+		model:GetAttributeChangedSignal("Accel"):Connect(refreshTuning),
+		model:GetAttributeChangedSignal("Handling"):Connect(refreshTuning),
+		model:GetAttributeChangedSignal("Nitro"):Connect(refreshTuning),
 	}
 
 	local cleaned = false
