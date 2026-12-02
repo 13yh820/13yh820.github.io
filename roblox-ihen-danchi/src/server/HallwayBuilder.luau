@@ -5,6 +5,8 @@
 --   Y: 上
 --   Z: 奥へ進む方向（スタート z=4 → 先の階段 z=LENGTH+10）
 
+local Sounds = require(script.Parent.Sounds)
+
 local Builder = {}
 
 Builder.LENGTH = 80
@@ -176,7 +178,7 @@ function Builder.build(parent: Instance, floorNumber: number, isGoal: boolean)
 	end
 
 	---------------------------------------------------------------- 照明
-	for _, z in ipairs(Builder.LIGHT_Z) do
+	for i, z in ipairs(Builder.LIGHT_Z) do
 		local lamp = part(model, "Lamp", Vector3.new(1.2, 0.25, 4), at(0, H - 0.125, z), COLORS.lamp, Enum.Material.Neon)
 		local light = Instance.new("PointLight")
 		light.Range = 16
@@ -184,7 +186,9 @@ function Builder.build(parent: Instance, floorNumber: number, isGoal: boolean)
 		light.Color = COLORS.lampLight
 		light.Shadows = true
 		light.Parent = lamp
-		table.insert(refs.lights, { part = lamp, light = light, z = z })
+		-- ジー音は1本おきに（全部鳴らすとうるさい）。少しずつピッチをずらして自然に
+		local hum = if i % 2 == 1 then Sounds.loop("hum", lamp, { PlaybackSpeed = 0.97 + (i % 4) * 0.02 }) else nil
+		table.insert(refs.lights, { part = lamp, light = light, hum = hum, z = z })
 	end
 
 	---------------------------------------------------------------- ドア
@@ -229,8 +233,10 @@ function Builder.build(parent: Instance, floorNumber: number, isGoal: boolean)
 
 	-- 壁掛け時計
 	part(model, "ClockRim", Vector3.new(0.15, 2.5, 2.5), at(-4.95, 8.4, 56), COLORS.frame, Enum.Material.Metal, { Shape = Enum.PartType.Cylinder })
-	part(model, "ClockFace", Vector3.new(0.2, 2.2, 2.2), at(-4.9, 8.4, 56), COLORS.white, Enum.Material.SmoothPlastic, { Shape = Enum.PartType.Cylinder })
+	local clockFace = part(model, "ClockFace", Vector3.new(0.2, 2.2, 2.2), at(-4.9, 8.4, 56), COLORS.white, Enum.Material.SmoothPlastic, { Shape = Enum.PartType.Cylinder })
 	refs.clock = {
+		face = clockFace,
+		tick = Sounds.make("tick", clockFace),
 		center = at(-4.8, 8.4, 56),
 		hour = part(model, "HourHand", Vector3.new(0.04, 0.55, 0.1), at(-4.78, 8.4, 56), COLORS.dark),
 		minute = part(model, "MinuteHand", Vector3.new(0.04, 0.85, 0.07), at(-4.76, 8.4, 56), COLORS.dark),

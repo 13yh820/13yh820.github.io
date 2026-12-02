@@ -14,6 +14,7 @@
 -- 新しい異変はこの表に1行足すだけで追加できる。
 
 local Builder = require(script.Parent.HallwayBuilder)
+local Sounds = require(script.Parent.Sounds)
 local at = Builder.at
 local part = Builder.part
 
@@ -54,6 +55,15 @@ Anomalies.list = {
 			for _, dz in ipairs({ -0.25, 0.25 }) do
 				part(ctx.model, "Eye", Vector3.new(0.14, 0.14, 0.14), at(-4.74, 5.4, z - 0.9 + dz), Color3.fromRGB(255, 40, 30), Enum.Material.Neon, { Shape = Enum.PartType.Ball })
 			end
+			-- 近づくと、ドアがきしむ
+			local creaked = false
+			ctx.onHeartbeat(function()
+				local pos = ctx.getRootPosition()
+				if not creaked and pos and math.abs(pos.Z - z) < 20 then
+					creaked = true
+					Sounds.play("creak", d.slab)
+				end
+			end)
 		end,
 	},
 	{
@@ -70,15 +80,42 @@ Anomalies.list = {
 		apply = function(refs, ctx)
 			local d = refs.doors[5]
 			local z = d.z
+			local scrape = Sounds.make("scrape", d.slab)
+			local moving = false
 			ctx.onHeartbeat(function(dt)
 				local pos = ctx.getRootPosition()
-				if not pos then
-					return
-				end
-				if pos.Z < z and z - pos.Z < 30 and z > pos.Z + 4 and z > 40 then
+				local shouldMove = pos ~= nil and pos.Z < z and z - pos.Z < 30 and z > pos.Z + 4 and z > 40
+				if shouldMove then
 					local step = 1.2 * dt
 					z -= step
 					moveModel(d.model, Vector3.new(0, 0, -step))
+				end
+				-- 動いている間だけ擦れる音
+				if scrape and shouldMove ~= moving then
+					scrape.Playing = shouldMove
+				end
+				moving = shouldMove
+			end)
+		end,
+	},
+	{
+		id = "knock",
+		desc = "ドアの内側からノックされた",
+		-- 音だけの異変なので、knock のIDが設定されているときだけ出る
+		enabled = function()
+			return Sounds.IDS.knock ~= ""
+		end,
+		apply = function(refs, ctx)
+			local d = refs.doors[3]
+			local knocked = 0
+			local cooldown = 0
+			ctx.onHeartbeat(function(dt)
+				cooldown -= dt
+				local pos = ctx.getRootPosition()
+				if knocked < 2 and cooldown <= 0 and pos and math.abs(pos.Z - d.z) < 7 then
+					knocked += 1
+					cooldown = 4
+					Sounds.play("knock", d.slab)
 				end
 			end)
 		end,
@@ -110,6 +147,10 @@ Anomalies.list = {
 				local on = not l.light.Enabled
 				l.light.Enabled = on
 				l.part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				if l.hum then
+					l.hum.Playing = on
+				end
+				Sounds.play("flicker", l.part, { PlaybackSpeed = ctx.rng:NextNumber(0.85, 1.2) })
 			end)
 		end,
 	},
@@ -233,6 +274,7 @@ Anomalies.list = {
 			head.Shape = Enum.PartType.Ball
 			fig.PrimaryPart = head
 			fig.Parent = ctx.model
+			Sounds.loop("drone", head) -- 人影が消えると音も一緒に消える
 
 			local worldBase = Builder.toWorld(base)
 			ctx.onHeartbeat(function()

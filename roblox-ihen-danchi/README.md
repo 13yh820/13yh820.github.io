@@ -18,9 +18,12 @@ roblox-ihen-danchi/
    ├─ server/                    → ServerScriptService/IhenDanchi（フォルダ）
    │  ├─ GameServer.server.luau  … Script：ゲームの進行と判定
    │  ├─ HallwayBuilder.luau     … ModuleScript：廊下を Part で組み立てる
-   │  └─ Anomalies.luau          … ModuleScript：異変の一覧（19種類）
+   │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（20種類）
+   │  └─ Sounds.luau             … ModuleScript：効果音のID設定と再生
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：暗転・階数表示
+sounds/                          … 効果音（.ogg、12個）。Roblox にアップロードして使う
+tools/generate_sounds.py         … 効果音を合成したスクリプト（作り直すとき用）
 ```
 
 廊下などのマップはすべてスクリプトで生成します。Studio でパーツを置く必要はありません。
@@ -29,14 +32,50 @@ roblox-ihen-danchi/
 
 1. Roblox Studio で **Baseplate** テンプレートから新しいプレイスを作る
 2. エクスプローラーの **ServerScriptService** に **Folder** を作り、名前を `IhenDanchi` にする
-3. そのフォルダの中に次の3つを作り、それぞれ同じ名前のファイルの中身を貼り付ける
+3. そのフォルダの中に次の4つを作り、それぞれ同じ名前のファイルの中身を貼り付ける
    - **Script** … 名前 `GameServer`（`GameServer.server.luau`）
    - **ModuleScript** … 名前 `HallwayBuilder`（`HallwayBuilder.luau`）
    - **ModuleScript** … 名前 `Anomalies`（`Anomalies.luau`）
+   - **ModuleScript** … 名前 `Sounds`（`Sounds.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds` と完全に同じにしてください（`require` で名前から読み込むため）。
+
+## 効果音を鳴らす
+
+`sounds/` の効果音はすべてこのリポジトリ内でゼロから合成したオリジナル音源なので、自由に使えます。Roblox で鳴らすには、アップロードしてアセットIDを設定します。IDが空欄の音は鳴らないだけで、ゲームはそのまま動きます。
+
+1. Roblox Studio で **ウィンドウ → アセットマネージャー** を開き、**一括インポート** で `sounds/` の `.ogg` を12個まとめて選ぶ
+   （Creator Hub の「開発アイテム → オーディオ」からアップロードしても同じです）
+2. 審査が終わったら、各音を右クリック → **アセットIDをコピー**
+3. `Sounds.luau` の `IDS` に、ファイル名と同じ欄へ数字を貼り付ける
+
+```lua
+Sounds.IDS = {
+	hum = "1234567890",  -- hum.ogg
+	...
+}
+```
+
+- ゲームを持っているのと**同じアカウント（グループのゲームならそのグループ）**でアップロードしてください。別のアカウントの音は鳴りません
+- オーディオのアップロードには月ごとの上限があります
+
+| ファイル | 鳴る場面 |
+|---|---|
+| `ambience` | 夜の外気。ずっと流れる |
+| `hum` | 蛍光灯のジー音（照明の近くで聞こえる） |
+| `tick` | 壁掛け時計の秒針 |
+| `stairs` | 暗転中、階段を下りる足音 |
+| `correct` / `wrong` | 正解・不正解 |
+| `clear` | 1階の出口に着いたとき |
+| `flicker` | 異変「蛍光灯のちらつき」 |
+| `creak` | 異変「開いたドア」に近づいたとき |
+| `scrape` | 異変「近づいてくるドア」が動いている間 |
+| `drone` | 異変「黒い人影」の不穏な低音 |
+| `knock` | 異変「ドアの内側からノック」（音だけの異変） |
+
+音だけの異変「ノック」は、`knock` のIDを設定したときだけ出題されます。音量は `Sounds.luau` の `DEFAULTS` で調整できます。
 
 ## Rojo を使う方法
 
@@ -87,13 +126,13 @@ Studio の Rojo プラグインから Connect すると、ファイルがその�
 `refs` に入っているもの（`HallwayBuilder.luau` の `build` を参照）:
 `doors`（`slab` `knob` `label` `mat` `model`）、`lights`（`part` `light`）、`windows`、`parapets`、`plant`、`extinguisher`、`meter`、`posterLabel`、`floorLabel`、`endFloorLabel`、`clockSpeed`、`ceiling`、`frontWall`
 
-## 入っている異変（19種類）
+## 入っている異変（20種類）
 
-赤いドア／部屋番号の重複／開いたドアの奥の目／ドアが1枚多い／近づいてくるドア／玄関マットが消える／蛍光灯のちらつき／赤い照明／消火器がない／天井の消火器／巨大な鉢植え／逆回りの時計／掲示板の文面が違う／階数表示の食い違い／奥の天井が低い／手すりの欠け／向かいの棟の窓が赤い／向かいの棟が真っ暗／奥に立つ黒い人影
+ドアの内側からノック（音のみ）／赤いドア／部屋番号の重複／開いたドアの奥の目／ドアが1枚多い／近づいてくるドア／玄関マットが消える／蛍光灯のちらつき／赤い照明／消火器がない／天井の消火器／巨大な鉢植え／逆回りの時計／掲示板の文面が違う／階数表示の食い違い／奥の天井が低い／手すりの欠け／向かいの棟の窓が赤い／向かいの棟が真っ暗／奥に立つ黒い人影
 
 ## 次にやると良いこと
 
-- 効果音（足音・蛍光灯のジー音・ドアのきしみ）を Creator Store の音源で追加する
+- 音の異変を増やす（足音がついてくる、時計が止まって静かになる など）
 - タイトル画面とクリアタイムの記録（DataStore）
 - 異変を増やす（目標30種類以上）。気づきにくい異変と、すぐ分かる異変を混ぜる
 - サムネイルとアイコンをオリジナルで作る

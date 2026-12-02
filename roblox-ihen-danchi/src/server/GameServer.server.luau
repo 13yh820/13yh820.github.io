@@ -13,6 +13,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local Builder = require(script.Parent.HallwayBuilder)
 local Anomalies = require(script.Parent.Anomalies)
+local Sounds = require(script.Parent.Sounds)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -56,6 +57,9 @@ spawnLocation.Neutral = true
 spawnLocation.Duration = 0
 spawnLocation.Parent = workspace
 
+-- 夜の外気（ずっと流しておく）
+Sounds.loop("ambience")
+
 ---------------------------------------------------------------- 状態
 local rng = Random.new()
 local floor = TOP_FLOOR
@@ -68,10 +72,13 @@ local armed = false
 local bag: { number } = {}
 
 -- 全種類を一巡するまで同じ異変が出ないようにする
+-- （音だけの異変は、その音のIDが設定されているときだけ出す）
 local function nextAnomaly()
 	if #bag == 0 then
-		for i = 1, #Anomalies.list do
-			bag[i] = i
+		for i, a in ipairs(Anomalies.list) do
+			if not a.enabled or a.enabled() then
+				table.insert(bag, i)
+			end
 		end
 		for i = #bag, 2, -1 do
 			local j = rng:NextInteger(1, i)
@@ -123,11 +130,19 @@ local function buildFloor()
 	end
 
 	local t = 0
+	local lastSecond = 0
 	table.insert(
 		conns,
 		RunService.Heartbeat:Connect(function(dt)
 			t += dt * refs.clockSpeed
 			Builder.setClock(refs, t)
+			local sec = math.floor(t)
+			if sec ~= lastSecond then
+				lastSecond = sec
+				if refs.clock.tick then
+					refs.clock.tick:Play()
+				end
+			end
 		end)
 	)
 
@@ -158,6 +173,7 @@ local function transition(player: Player, choice: "forward" | "back")
 			return
 		end
 		remote:FireClient(player, "clear")
+		Sounds.play("clear")
 		task.wait(8)
 		floor = TOP_FLOOR
 		table.clear(bag)
@@ -175,6 +191,7 @@ local function transition(player: Player, choice: "forward" | "back")
 	local correct = (choice == "back") == hadAnomaly
 
 	remote:FireClient(player, "fadeOut")
+	Sounds.play("stairs")
 	task.wait(0.8)
 
 	local msg, color
@@ -194,6 +211,7 @@ local function transition(player: Player, choice: "forward" | "back")
 		placeAtSpawn(player.Character)
 	end
 	remote:FireClient(player, "fadeIn", { floor = floor, msg = msg, color = color })
+	Sounds.play(if correct then "correct" else "wrong")
 	task.wait(0.5)
 	busy = false
 end
