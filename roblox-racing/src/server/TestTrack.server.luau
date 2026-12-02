@@ -50,6 +50,21 @@ end
 ring(220, 72, Color3.fromRGB(220, 40, 40))
 ring(150, 48, Color3.fromRGB(220, 40, 40))
 
+-- スタート/ゴールライン(円形コースの角度0の位置、Courses.FirstRace と合わせる)
+for row = 0, 1 do
+	for i = 0, 13 do
+		block({
+			Name = "StartLine",
+			Size = Vector3.new(5, 0.2, 2.5),
+			CFrame = CFrame.new(150 + 2.5 + i * 5, 0.1, 400 - 1.25 + row * 2.5),
+			Color = if (i + row) % 2 == 0 then Color3.new(1, 1, 1) else Color3.new(0.05, 0.05, 0.05),
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+			CanQuery = false,
+		})
+	end
+end
+
 -- ジャンプ台
 for i, z in { -250, -400, -550 } do
 	block({

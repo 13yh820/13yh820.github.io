@@ -5,12 +5,17 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
-local VehicleController = require(script.Parent:WaitForChild("VehicleController"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CarConfig = require(Shared:WaitForChild("CarConfig"))
+local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
 local CameraController = require(script.Parent:WaitForChild("CameraController"))
 local VehicleEffects = require(script.Parent:WaitForChild("VehicleEffects"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
+local RaceClient = require(script.Parent:WaitForChild("RaceClient"))
+
+local PERFECT_START_BOOST = 1.2
+local NO_INPUT: VehicleController.Input = { throttle = 0, brake = 0, steer = 0, drift = false, nitro = false }
 
 local player = Players.LocalPlayer
 local carsFolder = workspace:WaitForChild("Cars")
@@ -40,6 +45,9 @@ end
 player.CharacterAdded:Connect(lockCharacter)
 
 VehicleEffects.StartRemoteWheels(player.UserId)
+
+-- レースの画面は車が作り直されても使い続ける(サーバーからの通知を取りこぼさないため)
+local race = RaceClient.new()
 
 local active: { cleanup: () -> () }? = nil
 
@@ -72,25 +80,32 @@ local function startDriving(model: Model)
 			hud:Popup("MINI BOOST!")
 		end
 	end
+	race.onPerfectStart = function()
+		controller:GiveBoost(PERFECT_START_BOOST)
+		hud:Popup("PERFECT START!")
+	end
 
 	local telemetry = controller:GetTelemetry()
+	local latestInput = input:Read()
 	camera:Start(function()
 		return telemetry
 	end)
 
 	local connections = {
-		-- 物理の直前に力を加える
+		-- 物理の直前に力を加える。カウントダウン中は入力を止める(サスペンションは動かし続ける)
 		RunService.PreSimulation:Connect(function(dt)
 			if input:ConsumeReset() then
 				controller:Reset()
 			end
-			controller:Step(dt, input:Read())
+			latestInput = input:Read()
+			controller:Step(dt, if race:IsLocked() then NO_INPUT else latestInput)
 		end),
 		-- 描画の直前に見た目を更新する
 		RunService.PreRender:Connect(function(dt)
 			telemetry = controller:GetTelemetry()
 			effects:Update(dt, telemetry)
 			hud:Update(telemetry)
+			race:Update(dt, latestInput, telemetry)
 		end),
 	}
 
