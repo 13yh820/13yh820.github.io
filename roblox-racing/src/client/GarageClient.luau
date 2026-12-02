@@ -7,11 +7,13 @@
 -- - 開いている間は車をゆっくり回り込むショーケースのカメラにする
 -- - コストの計算と支払いはサーバー側。ここは結果の表示だけ
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
+local Products = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Products"))
 
 local GarageClient = {}
 GarageClient.__index = GarageClient
@@ -22,6 +24,8 @@ local COLORS = {
 	text = Color3.fromRGB(240, 242, 248),
 	muted = Color3.fromRGB(150, 156, 175),
 	coin = Color3.fromRGB(255, 210, 70),
+	gem = Color3.fromRGB(240, 110, 230),
+	robux = Color3.fromRGB(0, 176, 111),
 	blueprint = Color3.fromRGB(110, 190, 255),
 	buy = Color3.fromRGB(240, 120, 30),
 	disabled = Color3.fromRGB(70, 74, 90),
@@ -37,7 +41,10 @@ export type GarageClient = typeof(setmetatable(
 		gui: ScreenGui,
 		topBar: Frame,
 		coinLabel: TextLabel,
+		gemLabel: TextLabel,
 		blueprintLabel: TextLabel,
+		offerFrame: Frame,
+		prices: { [string]: number },
 		garageButton: TextButton,
 		panel: Frame,
 		content: Frame,
@@ -156,21 +163,30 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 	topBar.Name = "TopBar"
 	topBar.BackgroundTransparency = 1
 	topBar.AnchorPoint = Vector2.new(1, 0)
-	topBar.Position = UDim2.fromScale(0.9, 0.02)
-	topBar.Size = UDim2.fromScale(0.56, 0.06)
+	topBar.Position = UDim2.fromScale(0.92, 0.02)
+	topBar.Size = UDim2.fromScale(0.62, 0.06)
 	topBar.Parent = gui
 	local coinLabel = text(topBar, {
 		Name = "Coins",
-		Size = UDim2.fromScale(0.27, 1),
+		Size = UDim2.fromScale(0.2, 1),
 		TextColor3 = COLORS.coin,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.5,
+		Text = "",
+	})
+	local gemLabel = text(topBar, {
+		Name = "Gems",
+		Position = UDim2.fromScale(0.21, 0),
+		Size = UDim2.fromScale(0.14, 1),
+		TextColor3 = COLORS.gem,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextStrokeTransparency = 0.5,
 		Text = "",
 	})
 	local blueprintLabel = text(topBar, {
 		Name = "Blueprints",
-		Position = UDim2.fromScale(0.29, 0),
-		Size = UDim2.fromScale(0.25, 1),
+		Position = UDim2.fromScale(0.36, 0),
+		Size = UDim2.fromScale(0.19, 1),
 		TextColor3 = COLORS.blueprint,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextStrokeTransparency = 0.5,
@@ -210,11 +226,11 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 
 	-- タブ: チューン(今の車の強化)/ 車(所有車の乗り換えとショップ)
 	local tabButtons: { [string]: TextButton } = {}
-	for i, tab in { { id = "tune", label = "チューン" }, { id = "cars", label = "車・ショップ" } } do
+	for i, tab in { { id = "tune", label = "チューン" }, { id = "cars", label = "車" }, { id = "shop", label = "ショップ" } } do
 		tabButtons[tab.id] = button(panel, {
 			Name = "Tab_" .. tab.id,
-			Position = UDim2.fromScale(0.05 + (i - 1) * 0.46, 0.025),
-			Size = UDim2.fromScale(0.44, 0.055),
+			Position = UDim2.fromScale(0.05 + (i - 1) * 0.305, 0.025),
+			Size = UDim2.fromScale(0.29, 0.055),
 			BackgroundColor3 = COLORS.row,
 			Text = tab.label,
 		})
@@ -243,6 +259,25 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 	corner(dyno, 0.12)
 	dyno.Parent = gui
 
+	-- 期間限定オファーのポップアップ
+	local offerFrame = Instance.new("Frame")
+	offerFrame.Name = "Offer"
+	offerFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	offerFrame.Position = UDim2.fromScale(0.5, 0.5)
+	offerFrame.Size = UDim2.fromScale(0.4, 0.42)
+	offerFrame.BackgroundColor3 = COLORS.panel
+	offerFrame.Visible = false
+	offerFrame.ZIndex = 20
+	corner(offerFrame, 0.06)
+	local offerRatio = Instance.new("UIAspectRatioConstraint")
+	offerRatio.AspectRatio = 1.5
+	offerRatio.Parent = offerFrame
+	local offerStroke = Instance.new("UIStroke")
+	offerStroke.Color = COLORS.star
+	offerStroke.Thickness = 2
+	offerStroke.Parent = offerFrame
+	offerFrame.Parent = gui
+
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	local self = setmetatable({
@@ -250,7 +285,10 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 		gui = gui,
 		topBar = topBar,
 		coinLabel = coinLabel,
+		gemLabel = gemLabel,
 		blueprintLabel = blueprintLabel,
+		offerFrame = offerFrame,
+		prices = {},
 		garageButton = garageButton,
 		panel = panel,
 		content = content,
@@ -296,6 +334,12 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 	end)
 	stateEvent.OnClientEvent:Connect(function(state)
 		self:_setState(state)
+	end)
+	local offerEvent = remotes:WaitForChild("Offer") :: RemoteEvent
+	offerEvent.OnClientEvent:Connect(function(message)
+		if typeof(message) == "table" and type(message.key) == "string" then
+			self:_showOffer(message.key, message.secondsLeft or 0)
+		end
 	end)
 	task.spawn(function()
 		local result = remote:InvokeServer({ action = "GetState" })
@@ -398,6 +442,7 @@ end
 function GarageClient._setState(self: GarageClient, state: { [string]: any })
 	self.state = state
 	self.coinLabel.Text = formatNumber(state.coins) .. " コイン"
+	self.gemLabel.Text = formatNumber(state.gems) .. " ジェム"
 	self.blueprintLabel.Text = ("設計図(%s) %d"):format(state.car.class, state.blueprints)
 	-- ログインボーナスなどで車が届いていたら知らせる
 	if state.gifts and #state.gifts > 0 then
@@ -676,6 +721,280 @@ function GarageClient._renderCars(self: GarageClient, state: { [string]: any })
 	end
 end
 
+-- ===== ショップ(Robux・ジェム) =====
+
+local function formatLeft(seconds: number): string
+	if seconds >= 86400 then
+		return ("あと%d日"):format(math.floor(seconds / 86400))
+	elseif seconds >= 3600 then
+		return ("あと%d時間"):format(math.floor(seconds / 3600))
+	end
+	return ("あと%d分"):format(math.max(1, math.floor(seconds / 60)))
+end
+
+local function productDef(kind: string, key: string): any
+	return if kind == "pass" then Products.GamePasses[key] else Products.DevProducts[key]
+end
+
+-- 実際の価格は Roblox から取得する(取得できるまでは設定ファイルの目安を表示)
+function GarageClient._robuxPrice(self: GarageClient, kind: string, key: string): number
+	local def = productDef(kind, key)
+	local cacheKey = kind .. ":" .. key
+	local cached = self.prices[cacheKey]
+	if cached then
+		return cached
+	end
+	self.prices[cacheKey] = def.price
+	if def.id ~= 0 then
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(def.id, if kind == "pass" then Enum.InfoType.GamePass else Enum.InfoType.Product)
+			end)
+			if ok and info and info.PriceInRobux then
+				self.prices[cacheKey] = info.PriceInRobux
+				if self.open and self.tab == "shop" then
+					self:_render()
+				end
+			end
+		end)
+	end
+	return def.price
+end
+
+function GarageClient._promptRobux(self: GarageClient, kind: string, key: string)
+	local def = productDef(kind, key)
+	if def.id == 0 then
+		self:_showToast("この商品は準備中です", COLORS.muted, 2)
+		return
+	end
+	local player = Players.LocalPlayer
+	if kind == "pass" then
+		MarketplaceService:PromptGamePassPurchase(player, def.id)
+	else
+		MarketplaceService:PromptProductPurchase(player, def.id)
+	end
+end
+
+-- 1行分の商品カード(タイトル・説明・右のボタン)
+function GarageClient._shopRow(
+	self: GarageClient,
+	parent: Instance,
+	order: number,
+	title: string,
+	description: string,
+	buttonText: string,
+	buttonColor: Color3,
+	onClick: (() -> ())?,
+	highlight: boolean?
+)
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.BackgroundColor3 = COLORS.row
+	row.Size = UDim2.new(1, -10, 0, 62)
+	corner(row, 0.15)
+	row.Parent = parent
+	if highlight then
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = COLORS.star
+		stroke.Thickness = 2
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = row
+	end
+	text(row, { Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.6, 0.4), Text = title })
+	text(row, {
+		Position = UDim2.fromScale(0.04, 0.55),
+		Size = UDim2.fromScale(0.62, 0.32),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = description,
+	})
+	local b = button(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.97, 0.5),
+		Size = UDim2.fromScale(0.28, 0.62),
+		BackgroundColor3 = buttonColor,
+		Text = buttonText,
+		AutoButtonColor = onClick ~= nil,
+	})
+	if onClick then
+		b.Activated:Connect(onClick)
+	end
+end
+
+local function sectionTitle(parent: Instance, order: number, title: string)
+	local l = text(parent, {
+		Size = UDim2.new(1, -10, 0, 26),
+		TextColor3 = COLORS.star,
+		Text = title,
+	})
+	l.LayoutOrder = order
+end
+
+function GarageClient._renderShop(self: GarageClient, state: { [string]: any })
+	local store = state.store
+	local content = self.content
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "ShopList"
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Size = UDim2.fromScale(1, 1)
+	list.ScrollBarThickness = 6
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+
+	local function robuxButton(kind: string, key: string): (string, Color3, () -> ())
+		local def = productDef(kind, key)
+		if def.id == 0 then
+			return "準備中", COLORS.disabled, function()
+				self:_promptRobux(kind, key)
+			end
+		end
+		return ("R$ %d"):format(self:_robuxPrice(kind, key)), COLORS.robux, function()
+			self:_promptRobux(kind, key)
+		end
+	end
+
+	-- 期間限定
+	local offers = store.offers
+	if next(offers) then
+		sectionTitle(list, nextOrder(), "期間限定")
+		for _, key in { "Starter", "StarCheer", "Comeback" } do
+			local left = offers[key]
+			if left then
+				local def = Products.DevProducts[key]
+				local label, color, onClick = robuxButton("product", key)
+				self:_shopRow(list, nextOrder(), ("%s(%s)"):format(def.name, formatLeft(left)), def.description, label, color, onClick, true)
+			end
+		end
+	end
+
+	-- パス
+	sectionTitle(list, nextOrder(), "パス(ずっと有効)")
+	for _, key in { "DoubleRewards", "VIP" } do
+		local def = Products.GamePasses[key]
+		if store.passes[key] then
+			self:_shopRow(list, nextOrder(), def.name, def.description, "購入済み", COLORS.good, nil)
+		else
+			local label, color, onClick = robuxButton("pass", key)
+			self:_shopRow(list, nextOrder(), def.name, def.description, label, color, onClick)
+		end
+	end
+	if store.boostUntil > os.time() and not store.passes.DoubleRewards then
+		sectionTitle(list, nextOrder(), ("コイン2倍ブースト中(%s)"):format(formatLeft(store.boostUntil - os.time())))
+	end
+
+	-- ジェム
+	sectionTitle(list, nextOrder(), "ジェム(各パック初回は2倍)")
+	for _, key in Products.GemPackOrder do
+		local def = Products.DevProducts[key]
+		local first = not store.firstGemPack[key]
+		local label, color, onClick = robuxButton("product", key)
+		local title = if first then ("%s → 初回 %s"):format(def.name, formatNumber((def.gems :: number) * 2)) else def.name
+		self:_shopRow(list, nextOrder(), title, def.description, label, color, onClick, first and key == "Gems2600")
+	end
+
+	-- ジェムで買う
+	sectionTitle(list, nextOrder(), ("ジェムで買う(%s級の車用)"):format(store.classForItems))
+	for _, key in Products.GemItemOrder do
+		local item = Products.GemItems[key]
+		local description = item.description
+		if item.coinDays then
+			description = ("%s コイン"):format(formatNumber(store.dailyCoins * item.coinDays))
+		end
+		local affordable = state.gems >= item.gems
+		self:_shopRow(
+			list,
+			nextOrder(),
+			item.name,
+			description,
+			("%s ジェム"):format(formatNumber(item.gems)),
+			if affordable then COLORS.gem else COLORS.disabled,
+			function()
+				if not affordable then
+					self:_showToast(("ジェムがあと %d 足りません"):format(item.gems - state.gems), COLORS.gem, 2)
+					return
+				end
+				local after = self:_call({ action = "BuyGems", item = key })
+				if after then
+					self:_showToast(("%s を受け取りました"):format(item.name), COLORS.good, 2)
+				end
+			end
+		)
+	end
+end
+
+-- 期間限定オファーのポップアップ(閉じればそれで終わり。何度もしつこく出さない)
+function GarageClient._showOffer(self: GarageClient, key: string, secondsLeft: number)
+	local def = Products.DevProducts[key]
+	if not def or def.id == 0 then
+		return -- 商品IDが未設定なら出さない
+	end
+	local frame = self.offerFrame
+	for _, child in frame:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	text(frame, {
+		Position = UDim2.fromScale(0.06, 0.06),
+		Size = UDim2.fromScale(0.88, 0.14),
+		TextColor3 = COLORS.star,
+		Font = Enum.Font.GothamBlack,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Text = def.name,
+	})
+	text(frame, {
+		Position = UDim2.fromScale(0.06, 0.22),
+		Size = UDim2.fromScale(0.88, 0.08),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Text = "期間限定 " .. formatLeft(secondsLeft),
+	})
+	local body = text(frame, {
+		Position = UDim2.fromScale(0.08, 0.34),
+		Size = UDim2.fromScale(0.84, 0.3),
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Text = def.description,
+	})
+	body.TextScaled = true
+	local buy = button(frame, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.68, 0.92),
+		Size = UDim2.fromScale(0.5, 0.18),
+		BackgroundColor3 = COLORS.robux,
+		Text = ("R$ %d で買う"):format(self:_robuxPrice("product", key)),
+	})
+	local close = button(frame, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.22, 0.92),
+		Size = UDim2.fromScale(0.32, 0.18),
+		BackgroundColor3 = COLORS.disabled,
+		Text = "閉じる",
+	})
+	buy.Activated:Connect(function()
+		frame.Visible = false
+		self:_promptRobux("product", key)
+	end)
+	close.Activated:Connect(function()
+		frame.Visible = false
+	end)
+	frame.Visible = true
+end
+
 -- パネルの中身を状態から作り直す
 function GarageClient._render(self: GarageClient)
 	local state = self.state
@@ -697,6 +1016,9 @@ function GarageClient._render(self: GarageClient)
 	end
 	if self.tab == "cars" then
 		self:_renderCars(state)
+		return
+	elseif self.tab == "shop" then
+		self:_renderShop(state)
 		return
 	end
 

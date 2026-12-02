@@ -288,6 +288,9 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 	if message.firstWin then
 		table.insert(extras, "初勝利ボーナス込み!")
 	end
+	if message.bonusText then
+		table.insert(extras, message.bonusText)
+	end
 	if #extras > 0 then
 		label(result, {
 			Position = UDim2.fromScale(0.05, 0.53),

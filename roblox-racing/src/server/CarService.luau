@@ -154,8 +154,11 @@ local function addNameplate(model: Model, chassis: BasePart)
 		local nickname = model:GetAttribute("Nickname") :: string?
 		text.Text = nickname or ""
 		billboard.Enabled = nickname ~= nil and nickname ~= ""
+		-- VIP は名前が金色
+		text.TextColor3 = if model:GetAttribute("VIP") == true then Color3.fromRGB(255, 210, 70) else Color3.new(1, 1, 1)
 	end
 	model:GetAttributeChangedSignal("Nickname"):Connect(refresh)
+	model:GetAttributeChangedSignal("VIP"):Connect(refresh)
 	refresh()
 	billboard.Adornee = chassis
 	billboard.Parent = chassis

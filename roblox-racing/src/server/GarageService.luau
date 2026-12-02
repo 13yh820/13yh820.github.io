@@ -13,6 +13,7 @@ local Balance = require(Shared:WaitForChild("Balance"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
 local RaceService = require(script.Parent:WaitForChild("RaceService"))
+local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 
 local NAME_MAX_LENGTH = 16
 local MIN_CALL_INTERVAL = 0.1
@@ -118,7 +119,7 @@ local function buildShop(data: DataService.PlayerData): { ShopEntry }
 end
 
 -- クライアントに渡す状態(表示に必要なものだけ。コストもここで計算して渡す)
-function GarageService.BuildState(data: DataService.PlayerData): { [string]: any }
+function GarageService.BuildState(player: Player, data: DataService.PlayerData): { [string]: any }
 	local carId, def, owned = selected(data)
 	local cap = Balance.PartCap(owned.stars)
 	local stats = Balance.ComputeStats(def, owned.parts)
@@ -149,6 +150,7 @@ function GarageService.BuildState(data: DataService.PlayerData): { [string]: any
 		named = owned.nickname ~= "",
 		shop = buildShop(data),
 		gifts = table.clone(data.pendingGifts),
+		store = MonetizationService.BuildShopState(player, data),
 		car = {
 			id = carId,
 			name = def.name,
@@ -243,6 +245,18 @@ local function handle(player: Player, request: any): Result
 			data.flags.firstUpgrade = true
 			logFunnel(player, 6, "FirstUpgrade")
 		end
+		-- ★0 の上限(Lv10)に全パーツが届いた = 最初の壁。スターターパックを案内する
+		if owned.stars == 0 then
+			local allCapped = true
+			for _, part in Balance.Parts do
+				if (owned.parts[part.id] or 1) < Balance.PartCap(0) then
+					allCapped = false
+				end
+			end
+			if allCapped then
+				task.delay(1.5, MonetizationService.Offer, player, "Starter")
+			end
+		end
 	elseif action == "LimitBreak" then
 		local cost = Balance.LimitBreakCost(def.class, owned.stars)
 		if not cost then
@@ -258,6 +272,9 @@ local function handle(player: Player, request: any): Result
 		data.blueprints[def.class] = have - cost.blueprints
 		data.coins -= cost.coins
 		owned.stars += 1
+		if owned.stars < Balance.MaxStars then
+			task.delay(1.5, MonetizationService.OnStarReached, player, data)
+		end
 	elseif action == "Rename" then
 		if type(request.name) ~= "string" then
 			return { ok = false, error = "名前を入力してください" }
@@ -326,8 +343,21 @@ local function handle(player: Player, request: any): Result
 		end
 	elseif action == "AckGifts" then
 		table.clear(data.pendingGifts)
+	elseif action == "BuyGems" then
+		if type(request.item) ~= "string" then
+			return { ok = false, error = "不正な商品です" }
+		end
+		local err = MonetizationService.BuyWithGems(player, data, request.item)
+		if err then
+			return { ok = false, error = err }
+		end
 	elseif action == "FinishTutorial" then
+		local first = data.flags.garageTutorialDone ~= true
 		data.flags.garageTutorialDone = true
+		-- チュートリアルが終わったら(試走の前に)スターターパックを一度だけ案内
+		if first then
+			task.delay(2.5, MonetizationService.Offer, player, "Starter")
+		end
 	else
 		return { ok = false, error = "不明な操作です" }
 	end
@@ -335,7 +365,7 @@ local function handle(player: Player, request: any): Result
 	if action ~= "GetState" then
 		DataService.Changed(player)
 	end
-	local state = GarageService.BuildState(data)
+	local state = GarageService.BuildState(player, data)
 	state.sessionOnly = DataService.IsSessionOnly(player)
 	return { ok = true, state = state }
 end
@@ -357,7 +387,7 @@ function GarageService.Start()
 	-- コインなどが変わったら画面上部の表示を更新する
 	DataService.OnChanged(function(player, data)
 		if player.Parent then
-			local state = GarageService.BuildState(data)
+			local state = GarageService.BuildState(player, data)
 			state.sessionOnly = DataService.IsSessionOnly(player)
 			stateEvent:FireClient(player, state)
 		end

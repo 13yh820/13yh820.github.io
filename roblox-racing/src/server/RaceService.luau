@@ -18,6 +18,7 @@ local CarConfig = require(Shared:WaitForChild("CarConfig"))
 local Balance = require(Shared:WaitForChild("Balance"))
 local Courses = require(Shared:WaitForChild("Courses"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
+local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
@@ -147,12 +148,14 @@ local function finishRace(race: Race, raceTime: number)
 		or CarConfig.Cars[CarConfig.DefaultCarId]
 	local classInfo = Balance.Classes[carDef.class]
 	local firstWin = position == 1 and data.flags.hasWon ~= true
-	local coins = math.floor(classInfo.raceReward * Courses.PlaceMultiplier[position] + 0.5)
+	-- パスやブーストの倍率(初勝利ボーナスには掛けない)
+	local coinMult, blueprintMult, bonusNotes = MonetizationService.RewardMultipliers(player, data)
+	local coins = math.floor(classInfo.raceReward * Courses.PlaceMultiplier[position] * coinMult + 0.5)
 	if firstWin then
 		coins += Courses.FirstWinBonus
 		data.flags.hasWon = true
 	end
-	local blueprints = Balance.BlueprintsByPlace[position] or 0
+	local blueprints = (Balance.BlueprintsByPlace[position] or 0) * blueprintMult
 
 	data.coins += coins
 	data.blueprints[carDef.class] = (data.blueprints[carDef.class] or 0) + blueprints
@@ -179,6 +182,7 @@ local function finishRace(race: Race, raceTime: number)
 		blueprints = blueprints,
 		firstWin = firstWin,
 		firstRace = race.scripted,
+		bonusText = if #bonusNotes > 0 then table.concat(bonusNotes, "・") .. " 適用中" else nil,
 		totalCoins = data.coins,
 	})
 

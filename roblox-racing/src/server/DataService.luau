@@ -40,6 +40,20 @@ export type PlayerData = {
 	-- 通算ログイン日数(連続でなくてよい。途切れても減らさない)
 	login: { days: number, lastDay: number },
 	pendingGifts: { string }, -- まだ通知していない贈り物の車
+	firstJoinAt: number, -- 初参加の時刻(スターターパックの期限に使う)
+	lastSeenAt: number, -- 最後に遊んだ時刻(おかえりパックの判定に使う)
+	purchases: {
+		receipts: { string }, -- 処理済みの購入ID(二重付与を防ぐ。直近100件)
+		firstGemPack: { [string]: boolean }, -- 初回2倍を使ったジェムパック
+		starterBought: boolean,
+		starterPopups: number,
+		starCheerUntil: number,
+		starCheerLastDay: number,
+		comebackUntil: number,
+		comebackLastAt: number,
+		vipLastDay: number,
+	},
+	boosts: { doubleCoinsUntil: number },
 }
 
 local DataService = {}
@@ -72,7 +86,38 @@ local function defaultData(): PlayerData
 		stats = { races = 0, wins = 0 },
 		login = { days = 0, lastDay = 0 },
 		pendingGifts = {},
+		firstJoinAt = 0,
+		lastSeenAt = 0,
+		purchases = {
+			receipts = {},
+			firstGemPack = {},
+			starterBought = false,
+			starterPopups = 0,
+			starCheerUntil = 0,
+			starCheerLastDay = 0,
+			comebackUntil = 0,
+			comebackLastAt = 0,
+			vipLastDay = 0,
+		},
+		boosts = { doubleCoinsUntil = 0 },
 	}
+end
+
+-- 初参加の記録と、しばらく来ていなかった人への「おかえりパック」
+local COMEBACK_ABSENT = 7 * 86400
+local COMEBACK_WINDOW = 72 * 3600
+local COMEBACK_COOLDOWN = 30 * 86400
+local function markVisit(data: PlayerData)
+	local now = os.time()
+	if data.firstJoinAt == 0 then
+		data.firstJoinAt = now
+	end
+	local p = data.purchases
+	if data.lastSeenAt > 0 and now - data.lastSeenAt >= COMEBACK_ABSENT and now - p.comebackLastAt >= COMEBACK_COOLDOWN then
+		p.comebackUntil = now + COMEBACK_WINDOW
+		p.comebackLastAt = now
+	end
+	data.lastSeenAt = now
 end
 
 -- 日付が変わって初めての参加なら通算ログイン日数を増やし、7日目に車を贈る
@@ -160,11 +205,12 @@ local function load(player: Player): (PlayerData, boolean)
 	return defaultData(), true
 end
 
-local function save(player: Player, release: boolean)
+local function save(player: Player, release: boolean): boolean
 	local data = loaded[player]
 	if not data or sessionOnly[player] or not store then
-		return
+		return false
 	end
+	data.lastSeenAt = os.time()
 	local payload = strip(data)
 	local ok, err = pcall(function()
 		(store :: DataStore):UpdateAsync(key(player), function(old)
@@ -180,6 +226,15 @@ local function save(player: Player, release: boolean)
 	if not ok then
 		warn("[DataService] 保存失敗: " .. tostring(err))
 	end
+	return ok
+end
+
+-- すぐに保存する(課金の付与直後など)。保存しないモードでは true を返す
+function DataService.SaveNow(player: Player): boolean
+	if sessionOnly[player] or not store then
+		return loaded[player] ~= nil
+	end
+	return save(player, false)
 end
 
 function DataService.Get(player: Player): PlayerData?
@@ -241,6 +296,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	countLogin(data)
+	markVisit(data)
 	loaded[player] = data
 	sessionOnly[player] = onlySession
 	player:SetAttribute("SessionOnlyData", onlySession)
