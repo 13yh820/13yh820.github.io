@@ -191,6 +191,9 @@ function RaceClient._onCountdown(self: RaceClient, message: any)
 	self.positionLabel.Text = ""
 	self.lapLabel.Text = ("LAP 1/%d"):format(message.laps)
 	self.timeLabel.Text = formatTime(0)
+	if not self.scripted and type(message.courseName) == "string" then
+		self:_showHint(("%s  %d周"):format(message.courseName, message.laps), 3)
+	end
 	if self.scripted then
 		-- スマホは自動アクセルなので「BRAKE を離す」でスタートを切る
 		local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled

@@ -93,8 +93,8 @@ local function spawnAi(race: Race, slot: number, index: number, stats: CarConfig
 	CarService.SetGhost(chassis, 5)
 
 	local tuning = CarConfig.BuildTuning(stats)
-	local lane = (index - 2) * 15 -- AIごとに走るラインを少しずらす
-	local driver = AiDriver.new(chassis, tuning, Courses.Waypoints(course, lane))
+	local lane = (index - 2) * course.halfWidth * 0.4 -- AIごとに走るラインを少しずらす
+	local driver = AiDriver.new(chassis, tuning, Courses.Waypoints(course, lane), course.radii)
 	return {
 		model = model,
 		controller = VehicleController.new(model, tuning),
@@ -207,7 +207,9 @@ function RaceService.StartRace(player: Player, scripted: boolean)
 		return
 	end
 
-	local course = Courses.FirstRace
+	-- 初戦はオーバル。それ以降は乗っている車のクラスに合ったコース
+	local carDef = CarConfig.Cars[car:GetAttribute("CarId") :: string] or CarConfig.Cars[CarConfig.DefaultCarId]
+	local course = if scripted then Courses.FirstRace else Courses.ForClass(carDef.class)
 	local race: Race = {
 		player = player,
 		course = course,
@@ -237,6 +239,7 @@ function RaceService.StartRace(player: Player, scripted: boolean)
 		kind = "Countdown",
 		goTime = race.goTime,
 		laps = course.laps,
+		courseName = course.name,
 		scripted = scripted,
 	})
 	if scripted then

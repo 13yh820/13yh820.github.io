@@ -49,12 +49,21 @@ local function getSpawnCFrame(player: Player): CFrame
 	return CFrame.new(offset, 6, 0)
 end
 
+-- 運転中のキャラクターは見せない(キャビンが低い車で頭が屋根を突き抜けるため)。
+-- 名前は車の上の表示(愛車の名前)に任せる
 local function prepareCharacter(character: Model)
 	for _, d in character:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Massless = true
 			d.CanCollide = false
+			d.Transparency = 1
+		elseif d:IsA("Decal") then
+			d.Transparency = 1
 		end
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	end
 end
 
@@ -130,7 +139,11 @@ function CarService.ApplyLook(player: Player, paint: number, nickname: string)
 		return
 	end
 	local entry = CarConfig.Paints[paint] or CarConfig.Paints[1]
-	record.chassis.Color = entry.color
+	for _, part in record.model:GetDescendants() do
+		if part:IsA("BasePart") and part:GetAttribute("Paint") == true then
+			part.Color = entry.color
+		end
+	end
 	record.model:SetAttribute("Nickname", nickname)
 end
 

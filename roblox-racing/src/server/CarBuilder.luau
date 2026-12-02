@@ -5,8 +5,21 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
+local CarStyles = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarStyles"))
 
 local CarBuilder = {}
+
+-- 飾りパーツの種類ごとの質感
+local LOOKS: { [string]: { material: Enum.Material, color: Color3, transparency: number, reflectance: number } } = {
+	paint = { material = Enum.Material.SmoothPlastic, color = Color3.new(1, 1, 1), transparency = 0, reflectance = 0.08 },
+	glass = { material = Enum.Material.Glass, color = Color3.fromRGB(25, 30, 40), transparency = 0.25, reflectance = 0.15 },
+	dark = { material = Enum.Material.SmoothPlastic, color = Color3.fromRGB(22, 22, 26), transparency = 0, reflectance = 0 },
+	accent = { material = Enum.Material.SmoothPlastic, color = Color3.new(1, 1, 1), transparency = 0, reflectance = 0.05 },
+	chrome = { material = Enum.Material.Metal, color = Color3.fromRGB(200, 205, 215), transparency = 0, reflectance = 0.3 },
+	headlight = { material = Enum.Material.Neon, color = Color3.fromRGB(255, 250, 225), transparency = 0, reflectance = 0 },
+	taillight = { material = Enum.Material.Neon, color = Color3.fromRGB(255, 40, 40), transparency = 0, reflectance = 0 },
+	neon = { material = Enum.Material.Neon, color = Color3.new(1, 1, 1), transparency = 0, reflectance = 0 },
+}
 
 export type BuildOptions = {
 	name: string,
@@ -48,21 +61,40 @@ function CarBuilder.Build(options: BuildOptions): (Model, BasePart, Seat?)
 		CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.15, 0.1, 100, 1),
 		CollisionGroup = "CarGhost",
 	})
+	chassis:SetAttribute("Paint", true)
 	chassis.Parent = model
 
-	local cabin = makePart({
-		Name = "Cabin",
-		Size = Vector3.new(tuning.bodySize.X - 0.6, 1.4, tuning.bodySize.Z * 0.45),
-		Color = Color3.fromRGB(30, 30, 40),
-		Material = Enum.Material.Glass,
-		Transparency = 0.2,
-		Massless = true,
-		CanCollide = false,
-		CanQuery = false,
-	})
-	cabin.CFrame = chassis.CFrame * CFrame.new(0, tuning.bodySize.Y / 2 + 0.7, 0.6)
-	cabin.Parent = model
-	weld(chassis, cabin)
+	-- 車種ごとの見た目(質量なし・当たり判定なしの飾りを溶接する)
+	local body = Instance.new("Model")
+	body.Name = "Body"
+	body.Parent = model
+	local accent = CarStyles.Accent(options.carId)
+	local neon = CarStyles.Neon(options.carId) or Color3.fromRGB(80, 220, 255)
+	for i, p in CarStyles.Pieces(options.carId) do
+		local look = LOOKS[p.kind]
+		local part: BasePart = if p.wedge then Instance.new("WedgePart") else Instance.new("Part")
+		part.Name = p.kind .. i
+		part.Size = p.size
+		part.CFrame = chassis.CFrame * p.cframe
+		part.Material = look.material
+		part.Transparency = look.transparency
+		part.Reflectance = look.reflectance
+		part.Color = if p.kind == "paint" then options.color
+			elseif p.kind == "accent" then accent
+			elseif p.kind == "neon" then neon
+			else look.color
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Massless = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		if p.kind == "paint" then
+			part:SetAttribute("Paint", true) -- 塗装を変えたときに塗り直す
+		end
+		part.Parent = body
+		weld(chassis, part)
+	end
 
 	local seat: Seat? = nil
 	if options.withSeat then

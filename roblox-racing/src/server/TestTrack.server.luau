@@ -1,10 +1,15 @@
 --!strict
--- 操作感を確かめるためのテストコース。workspace に "Track" が無いときだけ自動で作る。
--- 本番のコースを置いたら、このスクリプトは削除してよい。
+-- テスト用のワールド。workspace に "Track" が無いときだけ自動で作る。
+-- コースの壁・路面・スタートラインは shared/Courses の中心線から作るので、コースを変えたらここも自動で変わる。
+-- 本番で手作りのマップを置く場合は、"Track" という名前のモデルを置けばこのスクリプトは何もしない。
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 if workspace:FindFirstChild("Track") then
 	return
 end
+
+local Courses = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Courses"))
 
 local track = Instance.new("Model")
 track.Name = "Track"
@@ -23,49 +28,106 @@ local function block(props: { [string]: any }): BasePart
 	return part
 end
 
--- 地面
+-- 地面(全コースが収まる広さ)
 block({
 	Name = "Ground",
-	Size = Vector3.new(2048, 4, 2048),
+	Size = Vector3.new(4096, 4, 4096),
 	CFrame = CFrame.new(0, -2, 0),
-	Color = Color3.fromRGB(60, 62, 70),
-	Material = Enum.Material.Asphalt,
+	Color = Color3.fromRGB(70, 92, 62),
+	Material = Enum.Material.Grass,
 })
 
--- ドリフト練習用の円形コース(半径 220 の外壁と半径 150 の内壁)
-local function ring(radius: number, segments: number, color: Color3)
-	for i = 1, segments do
-		local angle = (i / segments) * math.pi * 2
-		local length = 2 * math.pi * radius / segments + 1
-		block({
-			Name = "Wall",
-			Size = Vector3.new(2, 4, length),
-			CFrame = CFrame.new(math.cos(angle) * radius, 2, math.sin(angle) * radius + 400)
-				* CFrame.Angles(0, -angle, 0),
-			Color = if i % 2 == 0 then color else Color3.new(1, 1, 1),
-			Material = Enum.Material.SmoothPlastic,
-		})
-	end
+-- 2点の間に細長いパーツを置く
+local function span(a: Vector3, b: Vector3, width: number, height: number, y: number, props: { [string]: any }): BasePart
+	local mid = (a + b) / 2
+	local length = (b - a).Magnitude
+	local cf = CFrame.lookAt(Vector3.new(mid.X, y, mid.Z), Vector3.new(b.X, y, b.Z))
+	props.Size = Vector3.new(width, height, length + 1)
+	props.CFrame = cf
+	return block(props)
 end
-ring(220, 72, Color3.fromRGB(220, 40, 40))
-ring(150, 48, Color3.fromRGB(220, 40, 40))
 
--- スタート/ゴールライン(円形コースの角度0の位置、Courses.FirstRace と合わせる)
-for row = 0, 1 do
-	for i = 0, 13 do
-		block({
-			Name = "StartLine",
-			Size = Vector3.new(5, 0.2, 2.5),
-			CFrame = CFrame.new(150 + 2.5 + i * 5, 0.1, 400 - 1.25 + row * 2.5),
-			Color = if (i + row) % 2 == 0 then Color3.new(1, 1, 1) else Color3.new(0.05, 0.05, 0.05),
-			Material = Enum.Material.SmoothPlastic,
+local COURSE_COLORS = {
+	Oval = Color3.fromRGB(220, 40, 40),
+	Stadium = Color3.fromRGB(40, 120, 230),
+	Technical = Color3.fromRGB(240, 170, 30),
+	Grand = Color3.fromRGB(150, 60, 220),
+}
+
+for _, id in Courses.Order do
+	local course = Courses.List[id]
+	local n = #course.waypoints
+	local accent = COURSE_COLORS[id] or Color3.fromRGB(220, 40, 40)
+
+	-- 路面(見た目だけ。当たり判定とレイキャストは下の地面が受け持つので段差ができない)
+	for i = 1, n do
+		local a, b = course.waypoints[i], course.waypoints[i % n + 1]
+		span(a, b, course.halfWidth * 2 + 4, 0.2, -0.05, {
+			Name = "Road",
+			Color = Color3.fromRGB(52, 54, 62),
+			Material = Enum.Material.Asphalt,
 			CanCollide = false,
 			CanQuery = false,
+			CanTouch = false,
 		})
 	end
+
+	-- 両側の壁(紅白の縁石の色を交互に)
+	for _, side in { -1, 1 } do
+		local edge = Courses.Waypoints(course, side * (course.halfWidth + 1))
+		for i = 1, n do
+			span(edge[i], edge[i % n + 1], 2, 4, 2, {
+				Name = "Wall",
+				Color = if i % 2 == 0 then accent else Color3.new(1, 1, 1),
+				Material = Enum.Material.SmoothPlastic,
+			})
+		end
+	end
+
+	-- スタート/ゴールライン(市松模様)
+	local start = course.waypoints[1]
+	local right = Courses.RightAt(course, 1)
+	local forward = Vector3.new(-right.Z, 0, right.X) * -1
+	local squares = math.floor(course.halfWidth * 2 / 5)
+	for row = 0, 1 do
+		for i = 0, squares - 1 do
+			local lateral = -course.halfWidth + 2.5 + i * 5
+			local position = start + right * lateral + forward * (row * 2.5 - 1.25)
+			block({
+				Name = "StartLine",
+				Size = Vector3.new(5, 0.2, 2.5),
+				CFrame = CFrame.lookAt(Vector3.new(position.X, 0.1, position.Z), Vector3.new(position.X, 0.1, position.Z) + forward),
+				Color = if (i + row) % 2 == 0 then Color3.new(1, 1, 1) else Color3.new(0.05, 0.05, 0.05),
+				Material = Enum.Material.SmoothPlastic,
+				CanCollide = false,
+				CanQuery = false,
+			})
+		end
+	end
+
+	-- コース名の看板
+	local signPart = block({
+		Name = "Sign",
+		Size = Vector3.new(30, 8, 1),
+		CFrame = CFrame.lookAt(start + right * (course.halfWidth + 12) + Vector3.new(0, 8, 0), start + Vector3.new(0, 8, 0)),
+		Color = accent,
+		Material = Enum.Material.SmoothPlastic,
+	})
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 20
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Text = course.name
+	label.Parent = gui
+	gui.Parent = signPart
 end
 
--- ジャンプ台
+-- 自由走行用: ジャンプ台とコーンのスラローム
 for i, z in { -250, -400, -550 } do
 	block({
 		ClassName = "WedgePart",
@@ -76,8 +138,6 @@ for i, z in { -250, -400, -550 } do
 		Material = Enum.Material.SmoothPlastic,
 	})
 end
-
--- スラローム用のコーン(当たると飛ぶ)
 for i = 1, 12 do
 	local cone = block({
 		Name = "Cone",
@@ -90,7 +150,7 @@ for i = 1, 12 do
 	cone.CustomPhysicalProperties = PhysicalProperties.new(0.2, 0.3, 0.5)
 end
 
--- スタート位置
+-- 参加したときの出現位置
 local spawns = Instance.new("Folder")
 spawns.Name = "CarSpawns"
 for i = 0, 7 do
