@@ -99,6 +99,45 @@ local message = label(gui, {
 	ZIndex = 3,
 })
 
+-- チュートリアルの案内（画面下）
+local hintBox = Instance.new("Frame")
+hintBox.Name = "TutorialHint"
+hintBox.AnchorPoint = Vector2.new(0.5, 1)
+hintBox.Position = UDim2.new(0.5, 0, 1, -40)
+hintBox.Size = UDim2.fromScale(0.62, 0.13)
+hintBox.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+hintBox.BackgroundTransparency = 0.25
+hintBox.BorderSizePixel = 0
+hintBox.Visible = false
+hintBox.ZIndex = 4
+hintBox.Parent = gui
+local hintSize = Instance.new("UISizeConstraint")
+hintSize.MinSize = Vector2.new(300, 70)
+hintSize.MaxSize = Vector2.new(900, 130)
+hintSize.Parent = hintBox
+local hintStroke = Instance.new("UIStroke")
+hintStroke.Color = Color3.fromRGB(200, 40, 35)
+hintStroke.Thickness = 1
+hintStroke.Parent = hintBox
+local hintText = label(hintBox, {
+	Position = UDim2.fromScale(0.04, 0.12),
+	Size = UDim2.fromScale(0.92, 0.76),
+	Font = Enum.Font.GothamBold,
+	TextColor3 = WHITE,
+	ZIndex = 5,
+})
+
+local function showHint(text: string?)
+	if not text then
+		hintBox.Visible = false
+		return
+	end
+	hintText.Text = text
+	hintBox.Visible = true
+	hintText.TextTransparency = 1
+	tween(hintText, 0.5, { TextTransparency = 0 })
+end
+
 local messageToken = 0
 local function showMessage(text: string, color: Color3?, seconds: number?)
 	messageToken += 1
@@ -893,6 +932,7 @@ local function showTitle()
 	closeAllPanels()
 	setFlashlight(false)
 	floorLabel.Visible = false
+	showHint(nil)
 	titleGui.Enabled = true
 	if controls then
 		controls:Disable()
@@ -913,7 +953,8 @@ local function showTitle()
 	end
 end
 
-local function startGame()
+local function startGame(action: string?)
+	local serverAction = action or "start"
 	if busy or not inTitle then
 		return
 	end
@@ -933,18 +974,85 @@ local function startGame()
 	end
 	inTitle = false
 	floorLabel.Visible = true
+	showHint(nil)
 	updateHud()
 	-- サーバーが準備中で受け付けなかったときのために、返事が来るまで送り直す
 	awaitingStart = true
 	task.spawn(function()
 		while awaitingStart do
-			remote:FireServer("start")
+			remote:FireServer(serverAction)
 			task.wait(2)
 		end
 	end)
 end
 
-startButton.Activated:Connect(startGame)
+---------------------------------------------------------------- チュートリアルの入口
+-- 初めての人が「はじめる」を押したら、チュートリアルをすすめる
+local firstPanel = newPanel("FirstTimePanel", "はじめて遊びますか？")
+firstPanel.Size = UDim2.fromScale(0.5, 0.42)
+label(firstPanel, {
+	Position = UDim2.fromScale(0.07, 0.2),
+	Size = UDim2.fromScale(0.86, 0.26),
+	Font = Enum.Font.Gotham,
+	Text = "まずは3つの練習で、遊び方を覚えるのがおすすめです。\n（練習では10階に戻されません）",
+	ZIndex = 6,
+})
+local tutorialChoice = smallButton(firstPanel, {
+	Position = UDim2.fromScale(0.07, 0.52),
+	Size = UDim2.fromScale(0.42, 0.18),
+	Text = "チュートリアル",
+	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+})
+local skipChoice = smallButton(firstPanel, {
+	Position = UDim2.fromScale(0.51, 0.52),
+	Size = UDim2.fromScale(0.42, 0.18),
+	Text = "すぐに始める",
+})
+-- とじるボタンは使わない（選んでもらう）
+local firstClose = firstPanel:FindFirstChild("Close")
+if firstClose then
+	firstClose:Destroy()
+end
+
+local function startTutorial()
+	closeAllPanels()
+	startGame("tutorial")
+end
+tutorialChoice.Activated:Connect(startTutorial)
+skipChoice.Activated:Connect(function()
+	closeAllPanels()
+	startGame("start")
+end)
+
+-- 「はじめる」：チュートリアル未経験なら、先に確認を出す
+local function requestStart()
+	if busy or not inTitle then
+		return
+	end
+	if player:GetAttribute("TutorialDone") ~= true then
+		openPanel(firstPanel)
+	else
+		startGame("start")
+	end
+end
+startButton.Activated:Connect(requestStart)
+
+-- あそびかたパネルから、いつでもチュートリアルを遊べる
+for _, child in ipairs(howPanel:GetChildren()) do
+	-- 説明文を少し短くして、ボタンの場所をあける
+	if child:IsA("TextLabel") and child.TextYAlignment == Enum.TextYAlignment.Top then
+		child.Size = UDim2.fromScale(0.86, 0.46)
+	end
+end
+local howTutorial = smallButton(howPanel, {
+	Name = "PlayTutorial",
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.7),
+	Size = UDim2.fromScale(0.45, 0.1),
+	Text = "チュートリアルを遊ぶ",
+	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+})
+howTutorial.Activated:Connect(startTutorial)
 howButton.Activated:Connect(function()
 	openPanel(howPanel)
 end)
@@ -975,7 +1083,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		if anyOpen then
 			closeAllPanels()
 		else
-			startGame()
+			requestStart()
 		end
 	end
 end)
@@ -987,7 +1095,7 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		tween(fade, 0.6, { BackgroundTransparency = 0 })
 	elseif action == "fadeIn" then
 		awaitingStart = false
-		floorLabel.Text = data.floor .. "F"
+		floorLabel.Text = data.floorText or (data.floor .. "F")
 		if currentBgm ~= "game" then
 			playBgm("game")
 		end
@@ -998,6 +1106,17 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		task.delay(0.6, function()
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
+	elseif action == "tutorial" then
+		showHint(data)
+	elseif action == "tutorialDone" then
+		showHint(nil)
+		fade.BackgroundColor3 = Color3.new(0, 0, 0)
+		tween(fade, 1, { BackgroundTransparency = 0 })
+		floorLabel.Visible = false
+		task.delay(0.6, function()
+			showMessage("チュートリアル完了\n本番では、間違えると10階に戻されます。", Color3.new(1, 1, 1), 3.5)
+		end)
+		task.delay(4.5, showTitle)
 	elseif action == "clear" then
 		playBgm("clear")
 		fade.BackgroundColor3 = Color3.new(1, 1, 1)

@@ -3,10 +3,10 @@
 -- 入室時に読み込み、変化があれば30秒ごと／退室時／サーバー終了時に保存する。
 --
 -- 保存形式（DataStore "IhenDanchi_Player_v1"、キー "player_<UserId>"）:
---   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... } }
+--   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... }, tutorialDone = true }
 --
 -- クライアントへは player の属性で伝える:
---   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）
+--   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
@@ -56,6 +56,7 @@ function PlayerData.publish(player: Player)
 		return
 	end
 	player:SetAttribute("Charms", data.charms)
+	player:SetAttribute("TutorialDone", data.tutorialDone == true)
 	local found = {}
 	for id in pairs(data.found) do
 		table.insert(found, id)
@@ -64,7 +65,7 @@ function PlayerData.publish(player: Player)
 end
 
 function PlayerData.load(player: Player)
-	local data = { charms = 0, found = {}, receipts = {}, loaded = true }
+	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -74,6 +75,7 @@ function PlayerData.load(player: Player)
 				data.charms = tonumber(saved.charms) or 0
 				data.found = if type(saved.found) == "table" then saved.found else {}
 				data.receipts = if type(saved.receipts) == "table" then saved.receipts else {}
+				data.tutorialDone = saved.tutorialDone == true
 			end
 		else
 			-- 読み込めなかったときは保存もしない（保存済みのデータを空で上書きしないため）
@@ -99,7 +101,7 @@ function PlayerData.save(player: Player): boolean
 	if not data or not data.loaded or not store then
 		return false
 	end
-	local payload = { charms = data.charms, found = data.found, receipts = data.receipts }
+	local payload = { charms = data.charms, found = data.found, receipts = data.receipts, tutorialDone = data.tutorialDone }
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()
 			return payload

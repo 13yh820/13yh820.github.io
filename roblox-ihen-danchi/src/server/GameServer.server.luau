@@ -255,6 +255,8 @@ local currentAnomaly: any = nil
 local conns: { RBXScriptConnection } = {}
 local busy = false
 local started = false -- タイトル画面の間は false（判定しない）
+local mode: "normal" | "tutorial" = "normal"
+local tutorialStep = 0
 local runStart = 0 -- 「はじめる」を押した時刻
 local misses = 0 -- 今回のプレイで間違えた回数
 local assisted = false -- 今回のプレイでお守りを使ったか（使ったら記録に残さない）
@@ -293,7 +295,17 @@ local function clearConns()
 	table.clear(conns)
 end
 
-local function buildFloor()
+local function findAnomaly(id: string)
+	for _, a in ipairs(Anomalies.list) do
+		if a.id == id then
+			return a
+		end
+	end
+	return nil
+end
+
+-- forced: 異変のIDを渡すとその異変を必ず出す / false なら異変なし / nil ならいつもの抽選
+local function buildFloor(forced: (string | boolean)?)
 	clearConns()
 	if hallway then
 		hallway:Destroy()
@@ -302,8 +314,14 @@ local function buildFloor()
 	currentAnomaly = nil
 
 	-- 最上階（＝毎回のスタート）と1階は必ず正常。正常な廊下を覚えてもらうため。
-	if floor ~= TOP_FLOOR and floor ~= GOAL_FLOOR and rng:NextNumber() > NORMAL_CHANCE then
-		currentAnomaly = nextAnomaly()
+	local chosen = nil
+	if typeof(forced) == "string" then
+		chosen = findAnomaly(forced)
+	elseif forced == nil and floor ~= TOP_FLOOR and floor ~= GOAL_FLOOR and rng:NextNumber() > NORMAL_CHANCE then
+		chosen = nextAnomaly()
+	end
+	if chosen then
+		currentAnomaly = chosen
 		local ctx = {
 			floor = floor,
 			rng = rng,
@@ -436,6 +454,110 @@ local function transition(player: Player, choice: "forward" | "back")
 	busy = false
 end
 
+---------------------------------------------------------------- チュートリアル
+-- 3段階の練習。記録・お守り・図鑑には関係しない。間違えても同じ段階をやり直すだけ。
+local TUTORIAL = {
+	{
+		forced = false,
+		text = "【練習 1/3】まずは「いつもの廊下」を覚えよう。\nこの廊下に異変はありません。奥の階段まで進んでください。",
+		armedText = "【練習 1/3】異変がなければ、そのまま奥の階段へ。",
+		correct = "正解。異変がなければ、先へ進む。",
+		wrong = "この廊下に異変はなかった。\n異変がないときは、先へ進もう。",
+	},
+	{
+		forced = "red_door",
+		text = "【練習 2/3】この廊下には、異変がひとつあります。\nさっきの廊下と見比べながら歩いてみよう。",
+		armedText = "【練習 2/3】異変に気づいたら、振り返って\nスタート地点まで引き返そう。",
+		correct = "正解。異変に気づいたら、引き返す。",
+		wrong = "見逃した異変：ドアが1枚だけ赤かった\n異変があるときは、引き返そう。",
+	},
+	{
+		pool = { "shadow_figure", "lights_red", "plant_giant", "extinguisher_ceiling" },
+		text = "【練習 3/3】ここからは自分で判断しよう。\n異変があれば引き返す。なければ先へ進む。",
+		armedText = "【練習 3/3】異変はあった？ なかった？",
+		correct = "正解！",
+	},
+}
+
+local function buildTutorialStep()
+	local step = TUTORIAL[tutorialStep]
+	local forced = step.forced
+	if step.pool then
+		forced = if rng:NextNumber() < 0.5 then step.pool[rng:NextInteger(1, #step.pool)] else false
+	end
+	floor = TOP_FLOOR
+	buildFloor(forced)
+end
+
+local function startTutorial(player: Player)
+	busy = true
+	mode = "tutorial"
+	tutorialStep = 1
+	buildTutorialStep()
+	if player.Character then
+		placeAtSpawn(player.Character)
+	end
+	started = true
+	remote:FireClient(player, "fadeIn", { floor = floor, floorText = "練習", msg = "チュートリアル" })
+	remote:FireClient(player, "tutorial", TUTORIAL[tutorialStep].text)
+	busy = false
+end
+
+local function finishTutorial(player: Player)
+	started = false
+	mode = "normal"
+	local data = PlayerData.get(player)
+	if data then
+		data.tutorialDone = true
+		PlayerData.markDirty(player)
+	end
+	player:SetAttribute("TutorialDone", true)
+	remote:FireClient(player, "tutorialDone")
+	task.wait(4)
+	floor = TOP_FLOOR
+	buildFloor()
+	if player.Character then
+		placeAtSpawn(player.Character)
+	end
+end
+
+local function tutorialTransition(player: Player, choice: "forward" | "back")
+	busy = true
+	local step = TUTORIAL[tutorialStep]
+	local missed = currentAnomaly
+	local correct = (choice == "back") == (missed ~= nil)
+
+	remote:FireClient(player, "fadeOut")
+	Sounds.play("stairs")
+	task.wait(0.8)
+
+	local msg, color
+	if correct then
+		msg = step.correct
+		color = Color3.fromRGB(240, 240, 240)
+		if tutorialStep >= #TUTORIAL then
+			finishTutorial(player)
+			busy = false
+			return
+		end
+		tutorialStep += 1
+	else
+		msg = step.wrong
+			or ((if missed then ("見逃した異変：%s"):format(missed.desc) else "この廊下に異変はなかった") .. "\nもう一度やってみよう。")
+		color = Color3.fromRGB(255, 90, 80)
+	end
+
+	buildTutorialStep()
+	if player.Character then
+		placeAtSpawn(player.Character)
+	end
+	remote:FireClient(player, "fadeIn", { floor = floor, floorText = "練習", msg = msg, color = color })
+	remote:FireClient(player, "tutorial", TUTORIAL[tutorialStep].text)
+	Sounds.play(if correct then "correct" else "wrong")
+	task.wait(0.5)
+	busy = false
+end
+
 ---------------------------------------------------------------- 判定ループ
 RunService.Heartbeat:Connect(function()
 	if busy or not started then
@@ -457,12 +579,15 @@ RunService.Heartbeat:Connect(function()
 
 	if not armed and p.Z > Builder.LENGTH * ARM_RATIO then
 		armed = true
+		if mode == "tutorial" then
+			remote:FireClient(player, "tutorial", TUTORIAL[tutorialStep].armedText)
+		end
 	end
 	if armed then
 		if p.Z > Builder.LENGTH + 4 then
-			task.spawn(transition, player, "forward")
+			task.spawn(if mode == "tutorial" then tutorialTransition else transition, player, "forward")
 		elseif p.Z < -3 and floor ~= GOAL_FLOOR then
-			task.spawn(transition, player, "back")
+			task.spawn(if mode == "tutorial" then tutorialTransition else transition, player, "back")
 		end
 	end
 end)
@@ -505,8 +630,14 @@ remote.OnServerEvent:Connect(function(player, action, value)
 		return
 	end
 	-- タイトル画面で「はじめる」を押した
+	-- チュートリアルを始める
+	if action == "tutorial" and not started and not busy then
+		startTutorial(player)
+		return
+	end
 	if action == "start" and not started and not busy then
 		busy = true
+		mode = "normal"
 		floor = TOP_FLOOR
 		table.clear(bag)
 		buildFloor()
