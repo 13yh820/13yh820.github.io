@@ -12,6 +12,7 @@ local CarConfig = require(Shared:WaitForChild("CarConfig"))
 local Balance = require(Shared:WaitForChild("Balance"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
+local RaceService = require(script.Parent:WaitForChild("RaceService"))
 
 local NAME_MAX_LENGTH = 16
 local MIN_CALL_INTERVAL = 0.1
@@ -39,6 +40,81 @@ local function selected(data: DataService.PlayerData): (string, CarConfig.CarDef
 		data.cars[carId] = owned
 	end
 	return carId, def, owned
+end
+
+local function carPi(carId: string, owned: DataService.OwnedCar?): number
+	local def = CarConfig.Cars[carId]
+	return Balance.PI(Balance.ComputeStats(def, if owned then owned.parts else {}))
+end
+
+-- 手持ちの車で一番高いPI(クラスの解放条件に使う)
+local function bestOwnedPi(data: DataService.PlayerData): number
+	local best = 0
+	for carId, owned in data.cars do
+		if CarConfig.Cars[carId] then
+			best = math.max(best, carPi(carId, owned))
+		end
+	end
+	return best
+end
+
+type ShopEntry = {
+	id: string,
+	name: string,
+	class: string,
+	kind: string,
+	owned: boolean,
+	selected: boolean,
+	pi: number, -- 所有していれば今のPI、なければ初期PI
+	maxPi: number,
+	stars: number,
+	price: number?,
+	status: string, -- "selected" | "owned" | "buy" | "locked" | "login" | "starter"
+	lockText: string?,
+}
+
+-- ショップの一覧(全車種)。買えるか、なぜ買えないかもサーバーで決める
+local function buildShop(data: DataService.PlayerData): { ShopEntry }
+	local best = bestOwnedPi(data)
+	local list = {}
+	for _, carId in CarConfig.Order do
+		local def = CarConfig.Cars[carId]
+		local owned = data.cars[carId]
+		local entry: ShopEntry = {
+			id = carId,
+			name = def.name,
+			class = def.class,
+			kind = def.kind,
+			owned = owned ~= nil,
+			selected = data.selectedCar == carId,
+			pi = carPi(carId, owned),
+			maxPi = carPi(carId, { parts = { engine = 20, transmission = 20, suspension = 20, nitro = 20 }, stars = 5, nickname = "", paint = 1 }),
+			stars = if owned then owned.stars else 0,
+			price = nil,
+			status = "buy",
+			lockText = nil,
+		}
+		if owned then
+			entry.status = if entry.selected then "selected" else "owned"
+		elseif CarConfig.Acquire[carId] == "login" then
+			entry.status = "login"
+			entry.lockText = ("ログイン%d日目でもらえる(あと%d日)"):format(
+				Balance.LoginGiftDay,
+				math.max(0, Balance.LoginGiftDay - data.login.days)
+			)
+		elseif CarConfig.Acquire[carId] == "starter" then
+			entry.status = "starter"
+		else
+			entry.price = Balance.CarPrice(def.class)
+			local need = Balance.Classes[def.class].unlockPi
+			if best < need then
+				entry.status = "locked"
+				entry.lockText = ("PI %d 以上の車が必要(最高 %d)"):format(need, best)
+			end
+		end
+		table.insert(list, entry)
+	end
+	return list
 end
 
 -- クライアントに渡す状態(表示に必要なものだけ。コストもここで計算して渡す)
@@ -71,6 +147,8 @@ function GarageService.BuildState(data: DataService.PlayerData): { [string]: any
 		sessionOnly = false,
 		tutorialDone = data.flags.garageTutorialDone == true,
 		named = owned.nickname ~= "",
+		shop = buildShop(data),
+		gifts = table.clone(data.pendingGifts),
 		car = {
 			id = carId,
 			name = def.name,
@@ -207,6 +285,47 @@ local function handle(player: Player, request: any): Result
 		end
 		owned.paint = index
 		CarService.ApplyLook(player, owned.paint, owned.nickname)
+	elseif action == "BuyCar" or action == "SelectCar" then
+		local carId = request.carId
+		local target = if type(carId) == "string" then CarConfig.Cars[carId] else nil
+		if not target then
+			return { ok = false, error = "不正な車です" }
+		end
+		if RaceService.IsRacing(player) then
+			return { ok = false, error = "レース中は乗り換えられません" }
+		end
+		if action == "BuyCar" then
+			if data.cars[carId] then
+				return { ok = false, error = "すでに持っています" }
+			end
+			local entry
+			for _, e in buildShop(data) do
+				if e.id == carId then
+					entry = e
+				end
+			end
+			if not entry or entry.status ~= "buy" or not entry.price then
+				return { ok = false, error = (entry and entry.lockText) or "この車はまだ買えません" }
+			end
+			if data.coins < entry.price then
+				return { ok = false, error = ("コインがあと %d 足りません"):format(entry.price - data.coins) }
+			end
+			data.coins -= entry.price
+			data.cars[carId] = DataService.NewCar()
+			if data.flags.firstCarPurchase ~= true then
+				data.flags.firstCarPurchase = true
+				logFunnel(player, 8, "FirstCarPurchase")
+			end
+		elseif not data.cars[carId] then
+			return { ok = false, error = "まだ持っていない車です" }
+		end
+		-- 買ったらそのまま乗り換える
+		if data.selectedCar ~= carId then
+			data.selectedCar = carId
+			CarService.RespawnCar(player)
+		end
+	elseif action == "AckGifts" then
+		table.clear(data.pendingGifts)
 	elseif action == "FinishTutorial" then
 		data.flags.garageTutorialDone = true
 	else

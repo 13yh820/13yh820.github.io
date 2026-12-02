@@ -169,7 +169,7 @@ local function removeCar(player: Player)
 	end
 end
 
-local function spawnCar(player: Player, character: Model)
+local function spawnCar(player: Player, character: Model, atCFrame: CFrame?)
 	removeCar(player)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	local data = DataService.Wait(player)
@@ -192,7 +192,7 @@ local function spawnCar(player: Player, character: Model)
 		model:SetAttribute("Nickname", owned.nickname)
 	end
 	addNameplate(model, chassis)
-	model:PivotTo(getSpawnCFrame(player))
+	model:PivotTo(atCFrame or getSpawnCFrame(player))
 	model.Parent = carsFolder
 
 	local driverSeat = seat :: Seat
@@ -224,6 +224,26 @@ local function spawnCar(player: Player, character: Model)
 	for _, callback in spawnedCallbacks do
 		task.spawn(callback, player, model)
 	end
+end
+
+-- 乗り換え: 今の車の位置と向きのまま、選択中の車で作り直す
+function CarService.RespawnCar(player: Player)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local record = records[player]
+	local at: CFrame? = nil
+	if record then
+		local cf = record.chassis.CFrame
+		local look = cf.LookVector * Vector3.new(1, 0, 1)
+		if look.Magnitude < 0.1 then
+			look = Vector3.new(0, 0, -1)
+		end
+		local position = cf.Position + Vector3.new(0, 3, 0)
+		at = CFrame.lookAt(position, position + look.Unit)
+	end
+	spawnCar(player, character, at)
 end
 
 local function onPlayerAdded(player: Player)

@@ -11,7 +11,9 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local CarConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CarConfig"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CarConfig = require(Shared:WaitForChild("CarConfig"))
+local Balance = require(Shared:WaitForChild("Balance"))
 
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_INTERVAL = 60
@@ -35,6 +37,9 @@ export type PlayerData = {
 	cars: { [string]: OwnedCar },
 	flags: { [string]: boolean }, -- firstRaceDone, hasWon, garageTutorialDone など
 	stats: { races: number, wins: number },
+	-- 通算ログイン日数(連続でなくてよい。途切れても減らさない)
+	login: { days: number, lastDay: number },
+	pendingGifts: { string }, -- まだ通知していない贈り物の車
 }
 
 local DataService = {}
@@ -65,7 +70,24 @@ local function defaultData(): PlayerData
 		cars = { [CarConfig.DefaultCarId] = newCar() },
 		flags = {},
 		stats = { races = 0, wins = 0 },
+		login = { days = 0, lastDay = 0 },
+		pendingGifts = {},
 	}
+end
+
+-- 日付が変わって初めての参加なら通算ログイン日数を増やし、7日目に車を贈る
+local function countLogin(data: PlayerData)
+	local today = math.floor(os.time() / 86400) -- UTCの日付
+	if data.login.lastDay == today then
+		return
+	end
+	data.login.lastDay = today
+	data.login.days += 1
+	local giftCar = Balance.LoginGiftCar
+	if data.login.days >= Balance.LoginGiftDay and not data.cars[giftCar] then
+		data.cars[giftCar] = newCar()
+		table.insert(data.pendingGifts, giftCar)
+	end
 end
 
 -- 既定値にある項目が無ければ補う(入れ子のテーブルも)
@@ -218,6 +240,7 @@ local function onPlayerAdded(player: Player)
 		resume(player, nil)
 		return
 	end
+	countLogin(data)
 	loaded[player] = data
 	sessionOnly[player] = onlySession
 	player:SetAttribute("SessionOnlyData", onlySession)

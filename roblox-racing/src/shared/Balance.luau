@@ -12,14 +12,35 @@ Balance.BaseUpgradeCost = 10 -- Lv1→2 基本強化コスト
 Balance.UpgradeGrowth = 1.2 -- 強化コスト上昇率
 
 -- クラス別パラメータ
+-- priceDays: 車両価格を「前のクラスの1日分のコイン × 日数」で決める(Sheetの車両価格)
+-- unlockPi: そのクラスの車を買えるようになる条件(手持ちの車でこのPI以上。Sheetの参加PI下限)
 Balance.Classes = {
-	D = { raceReward = 80, costCoef = 1, blueprintMult = 0.8 },
-	C = { raceReward = 130, costCoef = 3, blueprintMult = 1.4 },
-	B = { raceReward = 210, costCoef = 8, blueprintMult = 2.5 },
-	A = { raceReward = 340, costCoef = 20, blueprintMult = 4 },
-	S = { raceReward = 550, costCoef = 50, blueprintMult = 6 },
-	SS = { raceReward = 880, costCoef = 120, blueprintMult = 9 },
+	D = { raceReward = 80, costCoef = 1, blueprintMult = 0.8, priceDays = 0, unlockPi = 0 },
+	C = { raceReward = 130, costCoef = 3, blueprintMult = 1.4, priceDays = 3, unlockPi = 300 },
+	B = { raceReward = 210, costCoef = 8, blueprintMult = 2.5, priceDays = 4, unlockPi = 460 },
+	A = { raceReward = 340, costCoef = 20, blueprintMult = 4, priceDays = 5, unlockPi = 610 },
+	S = { raceReward = 550, costCoef = 50, blueprintMult = 6, priceDays = 6, unlockPi = 760 },
+	SS = { raceReward = 880, costCoef = 120, blueprintMult = 9, priceDays = 7, unlockPi = 890 },
 }
+Balance.ClassOrder = { "D", "C", "B", "A", "S", "SS" }
+
+-- 1日のコイン = レース報酬 × (12レース × 平均順位係数0.75 + デイリーミッション4レース分)
+Balance.DailyRaceFactor = 12 * 0.75 + 4
+
+-- 車両価格(100単位に丸める)。Dクラスは購入不可(初期配布とログインボーナス)
+function Balance.CarPrice(class: string): number?
+	local index = table.find(Balance.ClassOrder, class)
+	if not index or index == 1 then
+		return nil
+	end
+	local previous = Balance.Classes[Balance.ClassOrder[index - 1]]
+	local days = Balance.Classes[class].priceDays
+	return math.floor(previous.raceReward * Balance.DailyRaceFactor * days / 100 + 0.5) * 100
+end
+
+-- ログインボーナスで車がもらえる日(通算ログイン日数)
+Balance.LoginGiftDay = 7
+Balance.LoginGiftCar = "CityRunner"
 
 -- 限界突破(★0〜★5)。index 1 が★0
 Balance.StarCaps = { 10, 12, 14, 16, 18, 20 }

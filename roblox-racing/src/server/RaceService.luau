@@ -187,6 +187,12 @@ local function finishRace(race: Race, raceTime: number)
 	end)
 end
 
+-- カウントダウン中かレース中か(結果表示中は含まない)
+function RaceService.IsRacing(player: Player): boolean
+	local race = races[player]
+	return race ~= nil and race.state ~= "finished"
+end
+
 function RaceService.StartRace(player: Player, scripted: boolean)
 	local existing = races[player]
 	if existing then
@@ -326,9 +332,9 @@ function RaceService.Start()
 	end)
 
 	CarService.OnCarSpawned(function(player, _model)
-		logFunnel(player, 1, "CarSpawned")
 		local data = DataService.Get(player)
 		if data and data.flags.firstRaceDone ~= true then
+			logFunnel(player, 1, "CarSpawned")
 			task.wait(1.5) -- クライアントの準備を待つ
 			if player.Parent then
 				RaceService.StartRace(player, true)

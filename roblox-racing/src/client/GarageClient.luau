@@ -47,6 +47,10 @@ export type GarageClient = typeof(setmetatable(
 		open: boolean,
 		busy: boolean,
 		tutorialStep: string?, -- "upgrade" | "name" | "drive"
+		tab: string, -- "tune" | "cars"
+		tabButtons: { [string]: TextButton },
+		pendingBuy: string?,
+		pendingBuyAt: number,
 		camera: any,
 		chassis: BasePart?,
 		orbitAngle: number,
@@ -200,9 +204,21 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 	local content = Instance.new("Frame")
 	content.Name = "Content"
 	content.BackgroundTransparency = 1
-	content.Position = UDim2.fromScale(0.05, 0.03)
-	content.Size = UDim2.fromScale(0.9, 0.94)
+	content.Position = UDim2.fromScale(0.05, 0.1)
+	content.Size = UDim2.fromScale(0.9, 0.87)
 	content.Parent = panel
+
+	-- タブ: チューン(今の車の強化)/ 車(所有車の乗り換えとショップ)
+	local tabButtons: { [string]: TextButton } = {}
+	for i, tab in { { id = "tune", label = "チューン" }, { id = "cars", label = "車・ショップ" } } do
+		tabButtons[tab.id] = button(panel, {
+			Name = "Tab_" .. tab.id,
+			Position = UDim2.fromScale(0.05 + (i - 1) * 0.46, 0.025),
+			Size = UDim2.fromScale(0.44, 0.055),
+			BackgroundColor3 = COLORS.row,
+			Text = tab.label,
+		})
+	end
 
 	local toast = text(gui, {
 		Name = "Toast",
@@ -244,6 +260,10 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 		open = false,
 		busy = false,
 		tutorialStep = nil,
+		tab = "tune",
+		tabButtons = tabButtons,
+		pendingBuy = nil,
+		pendingBuyAt = 0,
 		camera = nil,
 		chassis = nil,
 		orbitAngle = 0,
@@ -258,6 +278,16 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 			self:Open()
 		end
 	end)
+	for id, tabButton in tabButtons do
+		tabButton.Activated:Connect(function()
+			if self.tutorialStep ~= nil then
+				return -- チュートリアル中はチューンのまま
+			end
+			self.tab = id
+			self.pendingBuy = nil
+			self:_render()
+		end)
+	end
 	raceButton.Activated:Connect(function()
 		self:Close()
 		if self.onRace then
@@ -369,6 +399,18 @@ function GarageClient._setState(self: GarageClient, state: { [string]: any })
 	self.state = state
 	self.coinLabel.Text = formatNumber(state.coins) .. " コイン"
 	self.blueprintLabel.Text = ("設計図(%s) %d"):format(state.car.class, state.blueprints)
+	-- ログインボーナスなどで車が届いていたら知らせる
+	if state.gifts and #state.gifts > 0 then
+		local names = {}
+		for _, carId in state.gifts do
+			local def = CarConfig.Cars[carId]
+			table.insert(names, if def then def.name else carId)
+		end
+		self:_showToast(("プレゼント!%s が届きました(車・ショップから乗れます)"):format(table.concat(names, "、")), COLORS.good, 5)
+		task.spawn(function()
+			self.remote:InvokeServer({ action = "AckGifts" })
+		end)
+	end
 	if self.open then
 		self:_render()
 	end
@@ -492,6 +534,148 @@ function GarageClient._finishNaming(self: GarageClient)
 	end
 end
 
+local CLASS_COLORS = {
+	D = Color3.fromRGB(150, 160, 175),
+	C = Color3.fromRGB(110, 200, 140),
+	B = Color3.fromRGB(90, 170, 255),
+	A = Color3.fromRGB(180, 120, 255),
+	S = Color3.fromRGB(255, 170, 60),
+	SS = Color3.fromRGB(255, 90, 90),
+}
+
+-- 購入は2回押して確定(誤タップ防止)
+function GarageClient._buy(self: GarageClient, entry: { [string]: any })
+	if self.pendingBuy ~= entry.id or os.clock() - self.pendingBuyAt > 3 then
+		self.pendingBuy = entry.id
+		self.pendingBuyAt = os.clock()
+		self:_render()
+		return
+	end
+	self.pendingBuy = nil
+	local after = self:_call({ action = "BuyCar", carId = entry.id })
+	if after then
+		self.tab = "tune"
+		self:_render()
+		self:_showToast(("%s を手に入れた!さっそく強化しよう"):format(entry.name), COLORS.good, 4)
+	end
+end
+
+function GarageClient._renderCars(self: GarageClient, state: { [string]: any })
+	local content = self.content
+	text(content, {
+		Size = UDim2.fromScale(1, 0.04),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = "車を育ててPIを上げると、上のクラスの車が買えるようになる",
+	})
+
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "CarList"
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Position = UDim2.fromScale(0, 0.06)
+	list.Size = UDim2.fromScale(1, 0.94)
+	list.ScrollBarThickness = 6
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+
+	for index, entry in state.shop do
+		local row = Instance.new("Frame")
+		row.LayoutOrder = index
+		row.BackgroundColor3 = COLORS.row
+		row.Size = UDim2.new(1, -10, 0, 64)
+		corner(row, 0.15)
+		row.Parent = list
+		if entry.selected then
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = COLORS.good
+			stroke.Thickness = 2
+			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			stroke.Parent = row
+		end
+
+		local badge = text(row, {
+			Position = UDim2.fromScale(0.03, 0.15),
+			Size = UDim2.fromScale(0.1, 0.4),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = CLASS_COLORS[entry.class] or COLORS.text,
+			Font = Enum.Font.GothamBlack,
+			Text = entry.class,
+		})
+		badge.TextStrokeTransparency = 0.7
+		text(row, {
+			Position = UDim2.fromScale(0.15, 0.1),
+			Size = UDim2.fromScale(0.5, 0.4),
+			Text = entry.name,
+		})
+		local detail: string
+		if entry.owned then
+			detail = ("PI %d / %d  %s"):format(entry.pi, entry.maxPi, string.rep("★", entry.stars))
+		elseif entry.lockText then
+			detail = entry.lockText
+		else
+			detail = ("PI %d → MAX %d  %s"):format(entry.pi, entry.maxPi, entry.kind)
+		end
+		text(row, {
+			Position = UDim2.fromScale(0.15, 0.55),
+			Size = UDim2.fromScale(0.52, 0.32),
+			TextColor3 = if entry.status == "locked" or entry.status == "login" then Color3.fromRGB(255, 170, 120) else COLORS.muted,
+			Font = Enum.Font.GothamMedium,
+			Text = detail,
+		})
+
+		local label, color, action = "", COLORS.disabled, nil :: (() -> ())?
+		if entry.status == "selected" then
+			label, color = "乗車中", COLORS.good
+		elseif entry.status == "owned" then
+			label, color = "乗る", COLORS.barFill
+			action = function()
+				local after = self:_call({ action = "SelectCar", carId = entry.id })
+				if after then
+					self:_showToast(("%s に乗り換えました"):format(entry.name), COLORS.good, 2)
+				end
+			end
+		elseif entry.status == "buy" then
+			if self.pendingBuy == entry.id and os.clock() - self.pendingBuyAt <= 3 then
+				label, color = "もう一度押して購入", COLORS.star
+			elseif state.coins >= entry.price then
+				label, color = ("購入 %s"):format(formatNumber(entry.price)), COLORS.buy
+			else
+				label = ("%s(あと %s)"):format(formatNumber(entry.price), formatNumber(entry.price - state.coins))
+			end
+			local affordable = state.coins >= entry.price
+			action = function()
+				if affordable then
+					self:_buy(entry)
+				else
+					self:_showToast("レースでコインを貯めよう", COLORS.coin, 2)
+				end
+			end
+		elseif entry.status == "locked" then
+			label = "ロック中"
+		else
+			label = "非売品"
+		end
+		local b = button(row, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(0.97, 0.5),
+			Size = UDim2.fromScale(0.3, 0.62),
+			BackgroundColor3 = color,
+			TextColor3 = if color == COLORS.star or color == COLORS.good then Color3.fromRGB(20, 25, 20) else Color3.new(1, 1, 1),
+			Text = label,
+			AutoButtonColor = action ~= nil,
+		})
+		if action then
+			b.Activated:Connect(action)
+		end
+	end
+end
+
 -- パネルの中身を状態から作り直す
 function GarageClient._render(self: GarageClient)
 	local state = self.state
@@ -504,6 +688,17 @@ function GarageClient._render(self: GarageClient)
 		child:Destroy()
 	end
 	local tutorial = self.tutorialStep
+	if tutorial ~= nil then
+		self.tab = "tune"
+	end
+	for id, tabButton in self.tabButtons do
+		tabButton.BackgroundColor3 = if id == self.tab then COLORS.barFill else COLORS.row
+		tabButton.TextColor3 = if id == self.tab then Color3.fromRGB(15, 20, 30) else COLORS.text
+	end
+	if self.tab == "cars" then
+		self:_renderCars(state)
+		return
+	end
 
 	-- 見出し: 名前、クラス、★、PI
 	local title = if car.nickname ~= "" then car.nickname else car.name

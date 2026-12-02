@@ -134,6 +134,22 @@ CarConfig.Cars = {
 
 CarConfig.DefaultCarId = "MiniPop"
 
+-- ショップでの並び順
+CarConfig.Order = {
+	"MiniPop", "CityRunner",
+	"StreetSedan", "RoadsterLT",
+	"TurboCoupeR", "RallyHatchX",
+	"GTBlaze", "SliderFR",
+	"VeloceV8", "BoltEVS",
+	"AstraV12", "ProtoLMP",
+}
+
+-- コイン以外で手に入る車(それ以外はショップでコイン購入)
+CarConfig.Acquire = {
+	MiniPop = "starter",
+	CityRunner = "login",
+} :: { [string]: string }
+
 -- 塗装の色(ガレージで選べる。番号で保存する)
 CarConfig.Paints = {
 	{ name = "レッド", color = Color3.fromRGB(230, 70, 60) },
