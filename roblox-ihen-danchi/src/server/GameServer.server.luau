@@ -17,6 +17,8 @@ local UserService = game:GetService("UserService")
 local Builder = require(script.Parent.HallwayBuilder)
 local Anomalies = require(script.Parent.Anomalies)
 local Sounds = require(script.Parent.Sounds)
+local PlayerData = require(script.Parent.PlayerData)
+local Shop = require(script.Parent.Shop)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -251,6 +253,7 @@ local busy = false
 local started = false -- タイトル画面の間は false（判定しない）
 local runStart = 0 -- 「はじめる」を押した時刻
 local misses = 0 -- 今回のプレイで間違えた回数
+local assisted = false -- 今回のプレイでお守りを使ったか（使ったら記録に残さない）
 local armed = false
 local bag: { number } = {}
 
@@ -357,9 +360,12 @@ local function transition(player: Player, choice: "forward" | "back")
 		end
 		started = false
 		local elapsed = os.clock() - runStart
-		local isBest = submitTime(player, elapsed)
-		submitRanking(player, elapsed)
-		remote:FireClient(player, "clear", { time = elapsed, misses = misses, isBest = isBest })
+		local isBest = false
+		if not assisted then
+			isBest = submitTime(player, elapsed)
+			submitRanking(player, elapsed)
+		end
+		remote:FireClient(player, "clear", { time = elapsed, misses = misses, isBest = isBest, assisted = assisted })
 		Sounds.play("clear")
 		task.wait(6)
 		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
@@ -382,16 +388,38 @@ local function transition(player: Player, choice: "forward" | "back")
 	task.wait(0.8)
 
 	local msg, color
+	local data = PlayerData.get(player)
 	if correct then
 		floor -= 1
 		msg = floor .. "階"
 		color = Color3.fromRGB(240, 240, 240)
+		-- 引き返して見つけた異変を図鑑に記録
+		if missed and data and not data.found[missed.id] then
+			data.found[missed.id] = true
+			PlayerData.markDirty(player)
+			PlayerData.publish(player)
+			local count = 0
+			for _ in pairs(data.found) do
+				count += 1
+			end
+			msg ..= ("\n新しい異変を発見（%d/%d）"):format(count, #Anomalies.list)
+		end
 	else
-		floor = TOP_FLOOR
 		misses += 1
 		local reason = if missed then ("見逃した異変：%s"):format(missed.desc) else "異変はなかった"
-		msg = "最上階に戻された\n" .. reason
-		color = Color3.fromRGB(255, 90, 80)
+		if data and data.charms > 0 and player:GetAttribute("CharmEnabled") ~= false then
+			-- お守りが身代わりになる：同じ階のまま
+			data.charms -= 1
+			assisted = true
+			PlayerData.markDirty(player)
+			PlayerData.publish(player)
+			msg = ("お守りが身代わりになった（残り %d）\n"):format(data.charms) .. reason
+			color = Color3.fromRGB(240, 200, 90)
+		else
+			floor = TOP_FLOOR
+			msg = "最上階に戻された\n" .. reason
+			color = Color3.fromRGB(255, 90, 80)
+		end
 	end
 
 	buildFloor()
@@ -435,10 +463,22 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
+---------------------------------------------------------------- ショップ・図鑑
+Shop.init(remote)
+do
+	local list = {}
+	for _, a in ipairs(Anomalies.list) do
+		table.insert(list, { id = a.id, desc = a.desc })
+	end
+	remote:SetAttribute("AnomalyList", HttpService:JSONEncode(list))
+end
+
 ---------------------------------------------------------------- プレイヤー
 local function onPlayer(player: Player)
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
 	task.spawn(loadBest, player)
+	task.spawn(PlayerData.load, player)
+	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
 		character:WaitForChild("HumanoidRootPart")
 		task.wait()
@@ -454,7 +494,12 @@ for _, player in ipairs(Players:GetPlayers()) do
 	onPlayer(player)
 end
 
-remote.OnServerEvent:Connect(function(player, action)
+remote.OnServerEvent:Connect(function(player, action, value)
+	-- ショップの「お守りを使う」切り替え
+	if action == "setCharm" then
+		player:SetAttribute("CharmEnabled", value == true)
+		return
+	end
 	-- タイトル画面で「はじめる」を押した
 	if action == "start" and not started and not busy then
 		busy = true
@@ -467,6 +512,7 @@ remote.OnServerEvent:Connect(function(player, action)
 		started = true
 		runStart = os.clock()
 		misses = 0
+		assisted = false
 		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
 		busy = false
 	end

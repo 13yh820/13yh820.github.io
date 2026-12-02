@@ -1,0 +1,173 @@
+-- PlayerData
+-- プレイヤーごとの保存データ（お守りの数・見つけた異変・処理済みの購入）。
+-- 入室時に読み込み、変化があれば30秒ごと／退室時／サーバー終了時に保存する。
+--
+-- 保存形式（DataStore "IhenDanchi_Player_v1"、キー "player_<UserId>"）:
+--   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... } }
+--
+-- クライアントへは player の属性で伝える:
+--   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）
+
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+
+local PlayerData = {}
+
+local STORE_NAME = "IhenDanchi_Player_v1"
+local MAX_RECEIPTS = 50 -- 二重付与を防ぐため、最近の購入IDを覚えておく数
+local AUTOSAVE_INTERVAL = 30
+
+local store: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[異変団地] プレイヤーデータを保存できません: " .. tostring(result))
+	end
+end
+
+local sessions: { [Player]: any } = {}
+local dirty: { [Player]: boolean } = {}
+
+local function key(player: Player): string
+	return "player_" .. player.UserId
+end
+
+local function retry(label: string, fn: () -> any): (boolean, any)
+	for attempt = 1, 3 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn(("[異変団地] %s に失敗 (%d/3): %s"):format(label, attempt, tostring(result)))
+		task.wait(attempt * 2)
+	end
+	return false, nil
+end
+
+-- 画面に必要な値を属性に反映する
+function PlayerData.publish(player: Player)
+	local data = sessions[player]
+	if not data then
+		return
+	end
+	player:SetAttribute("Charms", data.charms)
+	local found = {}
+	for id in pairs(data.found) do
+		table.insert(found, id)
+	end
+	player:SetAttribute("Found", HttpService:JSONEncode(found))
+end
+
+function PlayerData.load(player: Player)
+	local data = { charms = 0, found = {}, receipts = {}, loaded = true }
+	if store then
+		local ok, saved = retry("プレイヤーデータの読み込み", function()
+			return (store :: DataStore):GetAsync(key(player))
+		end)
+		if ok then
+			if type(saved) == "table" then
+				data.charms = tonumber(saved.charms) or 0
+				data.found = if type(saved.found) == "table" then saved.found else {}
+				data.receipts = if type(saved.receipts) == "table" then saved.receipts else {}
+			end
+		else
+			-- 読み込めなかったときは保存もしない（保存済みのデータを空で上書きしないため）
+			data.loaded = false
+		end
+	else
+		data.loaded = false
+	end
+	if not player.Parent then
+		return
+	end
+	sessions[player] = data
+	PlayerData.publish(player)
+end
+
+function PlayerData.get(player: Player)
+	return sessions[player]
+end
+
+-- すぐに保存する。成功したら true
+function PlayerData.save(player: Player): boolean
+	local data = sessions[player]
+	if not data or not data.loaded or not store then
+		return false
+	end
+	local payload = { charms = data.charms, found = data.found, receipts = data.receipts }
+	local ok = retry("プレイヤーデータの保存", function()
+		return (store :: DataStore):UpdateAsync(key(player), function()
+			return payload
+		end)
+	end)
+	if ok then
+		dirty[player] = nil
+	end
+	return ok
+end
+
+-- あとでまとめて保存する印をつける
+function PlayerData.markDirty(player: Player)
+	dirty[player] = true
+end
+
+-- 購入IDを記録する（古いものから捨てる）
+function PlayerData.addReceipt(data, purchaseId: string)
+	table.insert(data.receipts, purchaseId)
+	while #data.receipts > MAX_RECEIPTS do
+		table.remove(data.receipts, 1)
+	end
+end
+
+function PlayerData.hasReceipt(data, purchaseId: string): boolean
+	return table.find(data.receipts, purchaseId) ~= nil
+end
+
+function PlayerData.removeReceipt(data, purchaseId: string)
+	local i = table.find(data.receipts, purchaseId)
+	if i then
+		table.remove(data.receipts, i)
+	end
+end
+
+---------------------------------------------------------------- 自動保存
+task.spawn(function()
+	while true do
+		task.wait(AUTOSAVE_INTERVAL)
+		for player in pairs(dirty) do
+			if player.Parent then
+				task.spawn(PlayerData.save, player)
+			else
+				dirty[player] = nil
+			end
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	PlayerData.save(player)
+	sessions[player] = nil
+	dirty[player] = nil
+end)
+
+game:BindToClose(function()
+	local pending = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		pending += 1
+		task.spawn(function()
+			PlayerData.save(player)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.2)
+	end
+end)
+
+return PlayerData

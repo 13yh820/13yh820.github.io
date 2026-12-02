@@ -1,0 +1,137 @@
+-- Shop
+-- ゲームパスとデベロッパープロダクト（お守り）。
+--
+-- Creator Hub でゲームパス・プロダクトを作り、出てきたIDを下の id に貼り付ける。
+-- id が 0 のものはショップに「準備中」と表示され、買えない。
+--
+-- 所持状況はクライアントへ player の属性 "Pass_<key>"（true/false）で伝える。
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+
+local PlayerData = require(script.Parent.PlayerData)
+
+local Shop = {}
+
+Shop.PASSES = {
+	{
+		key = "flashlight",
+		id = 0, -- ← ゲームパスID
+		name = "懐中電灯",
+		desc = "Fキー（スマホは画面のボタン）で前を照らせる",
+	},
+	{
+		key = "encyclopedia",
+		id = 0, -- ← ゲームパスID
+		name = "異変図鑑",
+		desc = "見つけた異変の内容を、タイトル画面の図鑑で見返せる",
+	},
+}
+
+Shop.PRODUCTS = {
+	{
+		key = "charm1",
+		id = 0, -- ← デベロッパープロダクトID
+		charms = 1,
+		name = "お守り",
+		desc = "間違えても1回だけ、最上階に戻されずにすむ",
+	},
+	{
+		key = "charm3",
+		id = 0, -- ← デベロッパープロダクトID
+		charms = 3,
+		name = "お守り ×3",
+		desc = "お守り3個のおトクなセット",
+	},
+}
+
+function Shop.hasPass(player: Player, key: string): boolean
+	return player:GetAttribute("Pass_" .. key) == true
+end
+
+local function checkPasses(player: Player)
+	for _, pass in ipairs(Shop.PASSES) do
+		player:SetAttribute("Pass_" .. pass.key, false)
+		if pass.id ~= 0 then
+			local ok, owns = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, pass.id)
+			end)
+			if ok and owns and player.Parent then
+				player:SetAttribute("Pass_" .. pass.key, true)
+			elseif not ok then
+				warn("[異変団地] ゲームパスの確認に失敗: " .. tostring(owns))
+			end
+		end
+	end
+end
+
+local function findProduct(productId: number)
+	for _, product in ipairs(Shop.PRODUCTS) do
+		if product.id == productId then
+			return product
+		end
+	end
+	return nil
+end
+
+-- お守りの購入処理。
+-- 付与して保存に成功したときだけ PurchaseGranted を返す。
+-- それ以外は NotProcessedYet を返し、Roblox が後で（次に入室したときなど）やり直してくれる。
+local function processReceipt(info)
+	local product = findProduct(info.ProductId)
+	if not product then
+		warn("[異変団地] 知らないプロダクトID: " .. tostring(info.ProductId))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local data = player and PlayerData.get(player)
+	if not player or not data or not data.loaded then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if PlayerData.hasReceipt(data, info.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted -- 付与済み
+	end
+
+	data.charms += product.charms
+	PlayerData.addReceipt(data, info.PurchaseId)
+	if not PlayerData.save(player) then
+		data.charms -= product.charms
+		PlayerData.removeReceipt(data, info.PurchaseId)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	PlayerData.publish(player)
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+function Shop.init(remote: RemoteEvent)
+	-- 画面に出す商品一覧（IDと名前と説明だけ）
+	local function strip(list)
+		local out = {}
+		for _, item in ipairs(list) do
+			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc })
+		end
+		return out
+	end
+	remote:SetAttribute("ShopConfig", HttpService:JSONEncode({ passes = strip(Shop.PASSES), products = strip(Shop.PRODUCTS) }))
+
+	Players.PlayerAdded:Connect(checkPasses)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(checkPasses, player)
+	end
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if not purchased then
+			return
+		end
+		for _, pass in ipairs(Shop.PASSES) do
+			if pass.id == passId then
+				player:SetAttribute("Pass_" .. pass.key, true)
+			end
+		end
+	end)
+
+	MarketplaceService.ProcessReceipt = processReceipt
+end
+
+return Shop

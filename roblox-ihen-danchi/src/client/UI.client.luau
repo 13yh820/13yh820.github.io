@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
@@ -187,7 +188,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.085)
+	b.Size = UDim2.fromScale(0.75, 0.072)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -223,9 +224,11 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	return b
 end
 
-local startButton = makeButton("Start", "はじめる", 0.58)
-local howButton = makeButton("HowTo", "あそびかた", 0.69)
-local rankButton = makeButton("Ranking", "ランキング", 0.80)
+local startButton = makeButton("Start", "はじめる", 0.52)
+local howButton = makeButton("HowTo", "あそびかた", 0.60)
+local rankButton = makeButton("Ranking", "ランキング", 0.68)
+local shopButton = makeButton("Shop", "ショップ", 0.76)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.84)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
@@ -398,6 +401,377 @@ remote:GetAttributeChangedSignal("Ranking"):Connect(updateRanking)
 remote:GetAttributeChangedSignal("RankingStatus"):Connect(updateRanking)
 updateRanking()
 
+---------------------------------------------------------------- パネル共通（あそびかたパネルを型にする）
+local openPanels = { howPanel, rankPanel }
+local function closeAllPanels()
+	for _, panel in ipairs(openPanels) do
+		panel.Visible = false
+	end
+end
+local function openPanel(panel: Frame)
+	closeAllPanels()
+	panel.Visible = true
+end
+local function newPanel(name: string, titleText: string): (Frame, TextButton)
+	local panel = howPanel:Clone()
+	panel.Name = name
+	for _, child in ipairs(panel:GetChildren()) do
+		if child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	panel.Parent = titleRoot
+	label(panel, {
+		Position = UDim2.fromScale(0.07, 0.06),
+		Size = UDim2.fromScale(0.86, 0.09),
+		Text = titleText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	local close = panel:FindFirstChild("Close") :: TextButton
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	table.insert(openPanels, panel)
+	return panel, close
+end
+
+local function smallButton(parent: Instance, props: { [string]: any }): TextButton
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = true
+	b.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBold
+	b.TextColor3 = WHITE
+	b.TextScaled = true
+	b.ZIndex = 7
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0.18, 0)
+	pad.PaddingBottom = UDim.new(0.18, 0)
+	pad.PaddingLeft = UDim.new(0.06, 0)
+	pad.PaddingRight = UDim.new(0.06, 0)
+	pad.Parent = b
+	for k, v in pairs(props) do
+		(b :: any)[k] = v
+	end
+	b.Parent = parent
+	return b
+end
+
+local function decodeAttr(inst: Instance, name: string, fallback: any): any
+	local ok, value = pcall(function()
+		return HttpService:JSONDecode(inst:GetAttribute(name) or "")
+	end)
+	return if ok and value ~= nil then value else fallback
+end
+
+---------------------------------------------------------------- ショップ
+local shopConfig = decodeAttr(remote, "ShopConfig", { passes = {}, products = {} })
+local shopPanel = newPanel("ShopPanel", "ショップ")
+local shopRows = {}
+local updateShop: () -> ()
+
+local function addShopRow(item, kind: "pass" | "product", index: number)
+	local row = Instance.new("Frame")
+	row.Name = item.key
+	row.BackgroundColor3 = Color3.new(1, 1, 1)
+	row.BackgroundTransparency = 0.96
+	row.BorderSizePixel = 0
+	row.Position = UDim2.fromScale(0.07, 0.17 + (index - 1) * 0.14)
+	row.Size = UDim2.fromScale(0.86, 0.125)
+	row.ZIndex = 6
+	row.Parent = shopPanel
+	label(row, {
+		Position = UDim2.fromScale(0.03, 0.08),
+		Size = UDim2.fromScale(0.62, 0.45),
+		Text = item.name .. (if kind == "pass" then "　ゲームパス" else ""),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 7,
+	})
+	label(row, {
+		Position = UDim2.fromScale(0.03, 0.55),
+		Size = UDim2.fromScale(0.62, 0.35),
+		Font = Enum.Font.Gotham,
+		Text = item.desc,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 7,
+	})
+	local buy = smallButton(row, {
+		Name = "Buy",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(0.97, 0.5),
+		Size = UDim2.fromScale(0.28, 0.7),
+		Text = "…",
+	})
+	local entry = { item = item, kind = kind, button = buy, price = nil :: number? }
+	table.insert(shopRows, entry)
+
+	if item.id ~= 0 then
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return MarketplaceService:GetProductInfo(item.id, if kind == "pass" then Enum.InfoType.GamePass else Enum.InfoType.Product)
+			end)
+			if ok and info then
+				entry.price = info.PriceInRobux
+			end
+			updateShop()
+		end)
+	end
+
+	buy.Activated:Connect(function()
+		if item.id == 0 then
+			return
+		end
+		if kind == "pass" then
+			if player:GetAttribute("Pass_" .. item.key) ~= true then
+				MarketplaceService:PromptGamePassPurchase(player, item.id)
+			end
+		else
+			MarketplaceService:PromptProductPurchase(player, item.id)
+		end
+	end)
+end
+
+-- お守りの所持数と、使う／使わないの切り替え
+local charmInfo = label(shopPanel, {
+	Position = UDim2.fromScale(0.07, 0.74),
+	Size = UDim2.fromScale(0.5, 0.06),
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+local charmToggle = smallButton(shopPanel, {
+	Name = "CharmToggle",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.725),
+	Size = UDim2.fromScale(0.36, 0.08),
+})
+label(shopPanel, {
+	Position = UDim2.fromScale(0.07, 0.81),
+	Size = UDim2.fromScale(0.86, 0.04),
+	Font = Enum.Font.Gotham,
+	Text = "※お守りを使ったプレイは、ベストタイムとランキングに記録されません",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+charmToggle.Activated:Connect(function()
+	remote:FireServer("setCharm", player:GetAttribute("CharmEnabled") == false)
+end)
+
+updateShop = function()
+	for _, entry in ipairs(shopRows) do
+		local b = entry.button
+		if entry.item.id == 0 then
+			b.Text = "準備中"
+			b.TextColor3 = DIM
+		elseif entry.kind == "pass" and player:GetAttribute("Pass_" .. entry.item.key) == true then
+			b.Text = "所持済み"
+			b.TextColor3 = DIM
+		else
+			b.Text = if entry.price then ("R$ %d"):format(entry.price) else "購入"
+			b.TextColor3 = WHITE
+		end
+	end
+	local charms = player:GetAttribute("Charms") or 0
+	charmInfo.Text = ("所持しているお守り：%d 個"):format(charms)
+	local enabled = player:GetAttribute("CharmEnabled") ~= false
+	charmToggle.Text = if enabled then "お守りを使う：ON" else "お守りを使う：OFF"
+	charmToggle.TextColor3 = if enabled then WHITE else DIM
+end
+
+do
+	local i = 0
+	for _, pass in ipairs(shopConfig.passes) do
+		i += 1
+		addShopRow(pass, "pass", i)
+	end
+	for _, product in ipairs(shopConfig.products) do
+		i += 1
+		addShopRow(product, "product", i)
+	end
+end
+player.AttributeChanged:Connect(function(name)
+	if name:sub(1, 5) == "Pass_" or name == "Charms" or name == "CharmEnabled" then
+		updateShop()
+	end
+end)
+updateShop()
+
+---------------------------------------------------------------- 異変図鑑
+local anomalyList = decodeAttr(remote, "AnomalyList", {})
+local bookPanel = newPanel("EncyclopediaPanel", "異変図鑑")
+local bookCount = label(bookPanel, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.07),
+	Size = UDim2.fromScale(0.3, 0.07),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	ZIndex = 6,
+})
+
+local bookScroll = Instance.new("ScrollingFrame")
+bookScroll.Name = "List"
+bookScroll.BackgroundTransparency = 1
+bookScroll.BorderSizePixel = 0
+bookScroll.Position = UDim2.fromScale(0.07, 0.17)
+bookScroll.Size = UDim2.fromScale(0.86, 0.62)
+bookScroll.ScrollBarThickness = 6
+bookScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+bookScroll.CanvasSize = UDim2.new()
+bookScroll.ZIndex = 6
+bookScroll.Parent = bookPanel
+local bookLayout = Instance.new("UIListLayout")
+bookLayout.SortOrder = Enum.SortOrder.LayoutOrder
+bookLayout.Padding = UDim.new(0, 4)
+bookLayout.Parent = bookScroll
+
+local bookEntries = {}
+for i, a in ipairs(anomalyList) do
+	local l = label(bookScroll, {
+		LayoutOrder = i,
+		Size = UDim2.new(1, -10, 0, 26),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 7,
+	})
+	bookEntries[a.id] = { label = l, index = i, desc = a.desc }
+end
+
+-- パスを持っていない人向けの案内
+local bookLocked = Instance.new("Frame")
+bookLocked.Name = "Locked"
+bookLocked.BackgroundTransparency = 1
+bookLocked.Position = UDim2.fromScale(0.07, 0.25)
+bookLocked.Size = UDim2.fromScale(0.86, 0.5)
+bookLocked.ZIndex = 6
+bookLocked.Parent = bookPanel
+label(bookLocked, {
+	Size = UDim2.fromScale(1, 0.5),
+	Font = Enum.Font.Gotham,
+	Text = "引き返して見つけた異変は、自動で記録されています。\n「異変図鑑」ゲームパスで、その内容を見返せます。",
+	ZIndex = 7,
+})
+local bookBuy = smallButton(bookLocked, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.65),
+	Size = UDim2.fromScale(0.45, 0.22),
+	Text = "ショップを見る",
+})
+bookBuy.Activated:Connect(function()
+	bookPanel.Visible = false
+	shopPanel.Visible = true
+end)
+
+local function updateBook()
+	local found = {}
+	local count = 0
+	for _, id in ipairs(decodeAttr(player, "Found", {})) do
+		found[id] = true
+		count += 1
+	end
+	bookCount.Text = ("発見 %d / %d"):format(count, #anomalyList)
+	local unlocked = player:GetAttribute("Pass_encyclopedia") == true
+	bookScroll.Visible = unlocked
+	bookLocked.Visible = not unlocked
+	for id, e in pairs(bookEntries) do
+		local isFound = found[id] == true
+		e.label.Text = ("No.%02d　%s"):format(e.index, if isFound then e.desc else "？？？")
+		e.label.TextColor3 = if isFound then WHITE else DIM
+	end
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Found" or name == "Pass_encyclopedia" then
+		updateBook()
+	end
+end)
+updateBook()
+
+---------------------------------------------------------------- 懐中電灯（ゲームパス）
+local flashPart: Part? = nil
+local function setFlashlight(on: boolean)
+	if on and not flashPart then
+		local p = Instance.new("Part")
+		p.Name = "IhenDanchiFlashlight"
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Transparency = 1
+		p.Size = Vector3.new(0.2, 0.2, 0.2)
+		local light = Instance.new("SpotLight")
+		light.Face = Enum.NormalId.Front
+		light.Range = 36
+		light.Angle = 50
+		light.Brightness = 2.2
+		light.Color = Color3.fromRGB(255, 244, 220)
+		light.Shadows = true
+		light.Parent = p
+		p.Parent = workspace
+		flashPart = p
+		RunService:BindToRenderStep("IhenDanchiFlashlight", Enum.RenderPriority.Camera.Value + 2, function()
+			p.CFrame = camera.CFrame * CFrame.new(0.4, -0.4, 0)
+		end)
+	elseif not on and flashPart then
+		RunService:UnbindFromRenderStep("IhenDanchiFlashlight")
+		flashPart:Destroy()
+		flashPart = nil
+	end
+end
+
+local function toggleFlashlight()
+	if inTitle or player:GetAttribute("Pass_flashlight") ~= true then
+		return
+	end
+	setFlashlight(flashPart == nil)
+end
+
+-- ゲーム中の画面：ライトのボタン（スマホ向け）とお守りの数
+local flashButton = smallButton(gui, {
+	Name = "FlashlightButton",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -24, 1, -140),
+	Size = UDim2.fromOffset(110, 44),
+	BackgroundTransparency = 0.3,
+	Text = "ライト [F]",
+	Visible = false,
+	ZIndex = 4,
+})
+flashButton.Activated:Connect(toggleFlashlight)
+
+local charmHud = label(gui, {
+	Name = "Charms",
+	Position = UDim2.new(0, 24, 0, 82),
+	Size = UDim2.fromOffset(180, 26),
+	Font = Enum.Font.Gotham,
+	TextColor3 = Color3.fromRGB(240, 200, 90),
+	TextStrokeTransparency = 0.6,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Visible = false,
+	ZIndex = 2,
+})
+
+local function updateHud()
+	local playing = not inTitle
+	flashButton.Visible = playing and player:GetAttribute("Pass_flashlight") == true
+	local charms = player:GetAttribute("Charms") or 0
+	charmHud.Text = ("お守り ×%d"):format(charms)
+	charmHud.Visible = playing and charms > 0 and player:GetAttribute("CharmEnabled") ~= false
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Pass_flashlight" or name == "Charms" or name == "CharmEnabled" then
+		updateHud()
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.F then
+		toggleFlashlight()
+	end
+end)
+
 ---------------------------------------------------------------- タイトルの演出
 -- タイトル文字がときどき蛍光灯のように瞬く
 task.spawn(function()
@@ -440,8 +814,9 @@ local function showTitle()
 	inTitle = true
 	busy = false
 	updateRecord()
-	howPanel.Visible = false
-	rankPanel.Visible = false
+	updateHud()
+	closeAllPanels()
+	setFlashlight(false)
 	floorLabel.Visible = false
 	titleGui.Enabled = true
 	if controls then
@@ -472,6 +847,7 @@ local function startGame()
 	end
 	inTitle = false
 	floorLabel.Visible = true
+	updateHud()
 	-- サーバーが準備中で受け付けなかったときのために、返事が来るまで送り直す
 	awaitingStart = true
 	task.spawn(function()
@@ -484,15 +860,19 @@ end
 
 startButton.Activated:Connect(startGame)
 howButton.Activated:Connect(function()
-	rankPanel.Visible = false
-	howPanel.Visible = true
+	openPanel(howPanel)
+end)
+shopButton.Activated:Connect(function()
+	openPanel(shopPanel)
+end)
+bookButton.Activated:Connect(function()
+	openPanel(bookPanel)
 end)
 closeButton.Activated:Connect(function()
 	howPanel.Visible = false
 end)
 rankButton.Activated:Connect(function()
-	howPanel.Visible = false
-	rankPanel.Visible = true
+	openPanel(rankPanel)
 end)
 rankClose.Activated:Connect(function()
 	rankPanel.Visible = false
@@ -502,9 +882,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
-		if howPanel.Visible or rankPanel.Visible then
-			howPanel.Visible = false
-			rankPanel.Visible = false
+		local anyOpen = false
+		for _, panel in ipairs(openPanels) do
+			anyOpen = anyOpen or panel.Visible
+		end
+		if anyOpen then
+			closeAllPanels()
 		else
 			startGame()
 		end
@@ -530,7 +913,7 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		tween(fade, 1.5, { BackgroundTransparency = 0 })
 		floorLabel.Visible = false
 		task.delay(1.2, function()
-			local text = ("外に出られた。\nクリアタイム %s　やり直し %d回%s"):format(formatTime(data.time), data.misses, if data.isBest then "\nベスト更新" else "")
+			local text = ("外に出られた。\nクリアタイム %s　やり直し %d回%s"):format(formatTime(data.time), data.misses, if data.assisted then "\nお守りを使ったので記録には残りません" elseif data.isBest then "\nベスト更新" else "")
 			showMessage(text, Color3.fromRGB(20, 20, 20), 4.5)
 		end)
 		task.delay(6.5, showTitle)

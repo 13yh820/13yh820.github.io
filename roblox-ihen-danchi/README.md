@@ -19,7 +19,9 @@ roblox-ihen-danchi/
    │  ├─ GameServer.server.luau  … Script：ゲームの進行と判定
    │  ├─ HallwayBuilder.luau     … ModuleScript：廊下を Part で組み立てる
    │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（30種類）
-   │  └─ Sounds.luau             … ModuleScript：効果音のID設定と再生
+   │  ├─ Sounds.luau             … ModuleScript：効果音のID設定と再生
+   │  ├─ Shop.luau               … ModuleScript：ゲームパス・お守りの設定と購入処理
+   │  └─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変の保存
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音（.ogg、12個）。Roblox にアップロードして使う
@@ -32,15 +34,17 @@ tools/generate_sounds.py         … 効果音を合成したスクリプト（�
 
 1. Roblox Studio で **Baseplate** テンプレートから新しいプレイスを作る
 2. エクスプローラーの **ServerScriptService** に **Folder** を作り、名前を `IhenDanchi` にする
-3. そのフォルダの中に次の4つを作り、それぞれ同じ名前のファイルの中身を貼り付ける
+3. そのフォルダの中に次の6つを作り、それぞれ同じ名前のファイルの中身を貼り付ける
    - **Script** … 名前 `GameServer`（`GameServer.server.luau`）
    - **ModuleScript** … 名前 `HallwayBuilder`（`HallwayBuilder.luau`）
    - **ModuleScript** … 名前 `Anomalies`（`Anomalies.luau`）
    - **ModuleScript** … 名前 `Sounds`（`Sounds.luau`）
+   - **ModuleScript** … 名前 `Shop`（`Shop.luau`）
+   - **ModuleScript** … 名前 `PlayerData`（`PlayerData.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -115,6 +119,42 @@ DataStore を使うには、次の2つが必要です。
 - 名前は Roblox の表示名を使います
 - ランキングだけリセットしたいときは `RANKING_NAME` を変えます。表示人数は `RANKING_SIZE` で変えられます（画面の行数は `UI.client.luau` の `ROWS`）
 - ランキングはこの機能を入れた後のクリアから記録されます。それ以前のベストタイムは載りません
+
+## ショップとゲームパス
+
+タイトル画面の「ショップ」で、次の4つを Robux で買えます。
+
+| 商品 | 種類 | 内容 |
+|---|---|---|
+| 懐中電灯 | ゲームパス | ゲーム中に F キー（スマホは画面右下のボタン）で前を照らせる |
+| 異変図鑑 | ゲームパス | タイトルの「異変図鑑」で、見つけた異変の内容を見返せる |
+| お守り | デベロッパープロダクト | 間違えても1回だけ最上階に戻されず、同じ階からやり直せる |
+| お守り ×3 | デベロッパープロダクト | お守り3個のセット |
+
+- 引き返して正解した異変は、パスがなくても**全員**自動で記録されます（「新しい異変を発見（12/30）」と表示）。図鑑のパスを買うと内容を見られます
+- お守りは持っていれば間違えたときに自動で使われます。ショップの「お守りを使う：ON/OFF」で止められます
+- **お守りを使ったプレイは、ベストタイムとランキングに記録されません**（お金で順位を買えないようにするため）
+- お守りの数と見つけた異変は DataStore（`IhenDanchi_Player_v1`）に保存されます。購入IDも記録しているので、同じ購入で二重にお守りが増えることはありません
+
+### 設定のしかた
+
+1. ゲームを公開する（ゲームパス・プロダクトは公開済みのゲームにしか作れません）
+2. [Creator Hub](https://create.roblox.com/) → 作品 → このゲーム → **収益化** を開く
+   - **パス** で「懐中電灯」「異変図鑑」の2つを作り、販売をオンにして価格を決める
+   - **デベロッパープロダクト** で「お守り」「お守り ×3」の2つを作り、価格を決める
+3. それぞれのIDをコピーして、`Shop.luau` の `id = 0` の部分に貼り付ける
+
+```lua
+{
+	key = "flashlight",
+	id = 123456789, -- ← ここ
+	...
+```
+
+- ID が 0 の商品はショップに「準備中」と出て、買えないだけです。ゲームはそのまま動きます
+- 価格はショップを開いたときに Roblox から読み込んで表示します（`Shop.luau` に価格を書く必要はありません）
+- Studio でのテスト購入は、実際の Robux は減りません
+- お守りの効果数を変えたいときは `Shop.luau` の `charms` を変えます
 
 ## 遊び方とデバッグ
 
