@@ -253,6 +253,134 @@ Anomalies.list = {
 		end,
 	},
 
+	---------------------------------------------------------------- 追加分（21〜30）
+	{
+		id = "knob_side",
+		desc = "ドアノブが全部反対側についていた",
+		apply = function(refs)
+			for _, d in ipairs(refs.doors) do
+				d.knob.CFrame -= Vector3.new(0, 0, 2.8)
+			end
+		end,
+	},
+	{
+		id = "door_numbers_reversed",
+		desc = "部屋番号の並びが逆だった",
+		apply = function(refs, ctx)
+			local n = #refs.doors
+			for i, d in ipairs(refs.doors) do
+				d.label.Text = tostring(ctx.floor * 100 + (n + 1 - i))
+			end
+		end,
+	},
+	{
+		id = "lamp_missing",
+		desc = "蛍光灯が1本なかった",
+		apply = function(refs)
+			refs.lights[5].part:Destroy()
+		end,
+	},
+	{
+		id = "lamp_swing",
+		desc = "蛍光灯が1本垂れ下がって揺れていた",
+		apply = function(refs, ctx)
+			local l = refs.lights[6]
+			local pivot = at(0, Builder.HEIGHT, l.z)
+			local cable = part(ctx.model, "Cable", Vector3.new(0.08, 3, 0.08), pivot, Builder.COLORS.dark)
+			local t = 0
+			local function update(dt)
+				t += dt
+				local swing = pivot * CFrame.Angles(math.sin(t * 1.6) * 0.35, 0, 0)
+				cable.CFrame = swing * CFrame.new(0, -1.5, 0)
+				l.part.CFrame = swing * CFrame.new(0, -3.1, 0)
+			end
+			update(0)
+			ctx.onHeartbeat(update)
+		end,
+	},
+	{
+		id = "clock_stopped",
+		desc = "時計が止まっていた",
+		apply = function(refs)
+			refs.clockSpeed = 0
+		end,
+	},
+	{
+		id = "plant_dead",
+		desc = "鉢植えが枯れていた",
+		apply = function(refs)
+			local leaves = refs.plant:FindFirstChild("Leaves") :: BasePart?
+			if leaves then
+				leaves.Color = Color3.fromRGB(112, 86, 56)
+				leaves.Material = Enum.Material.Ground
+				leaves.Size = Vector3.new(1.6, 1.6, 1.6)
+				leaves.CFrame -= Vector3.new(0, 0.4, 0)
+			end
+		end,
+	},
+	{
+		id = "rules_text",
+		desc = "案内板の内容が違った",
+		apply = function(refs)
+			refs.rulesLabel.Text = "【ご案内】\n・いつもと違うことに気づいても、そのまま先へ進んでください。\n・引き返してはいけません。\n・1階まで下りれば、外に出られます。"
+		end,
+	},
+	{
+		id = "window_figure",
+		desc = "向かいの棟の窓に人影が立っていた",
+		apply = function(refs, ctx)
+			-- 廊下の高さに近い、点いている窓を1つ選ぶ
+			local best, bestScore = nil, math.huge
+			for _, w in ipairs(refs.windows) do
+				local p = Builder.toLocal(w.Position)
+				local score = math.abs(p.Y - 2) * 2 + math.abs(p.Z - 45)
+				if score < bestScore then
+					best, bestScore = w, score
+				end
+			end
+			if not best then
+				best = part(ctx.model, "Window", Vector3.new(0.2, 2.5, 4), at(44.9, 2, 45), Builder.COLORS.window, Enum.Material.Neon)
+			end
+			local p = Builder.toLocal(best.Position)
+			local black = Color3.fromRGB(5, 5, 8)
+			part(ctx.model, "WindowFigureBody", Vector3.new(0.1, 1.5, 0.8), at(p.X - 0.2, p.Y - 0.5, p.Z + 0.6), black)
+			part(ctx.model, "WindowFigureHead", Vector3.new(0.1, 0.55, 0.5), at(p.X - 0.2, p.Y + 0.6, p.Z + 0.6), black)
+		end,
+	},
+	{
+		id = "footprints",
+		desc = "濡れた足跡が手すりからドアまで続いていた",
+		apply = function(refs, ctx)
+			local door = refs.doors[2]
+			local from = Vector3.new(4.3, 0.02, door.z + 5)
+			local to = Vector3.new(-3, 0.02, door.z)
+			local dir = (to - from).Unit
+			local side = Vector3.new(-dir.Z, 0, dir.X)
+			local steps = 9
+			for i = 0, steps - 1 do
+				local pos = from:Lerp(to, i / (steps - 1)) + side * (if i % 2 == 0 then 0.35 else -0.35)
+				local world = Builder.toWorld(pos)
+				part(ctx.model, "Footprint", Vector3.new(0.45, 0.02, 0.95), CFrame.lookAt(world, world + dir), Color3.fromRGB(45, 50, 56), Enum.Material.Glass, {
+					CanCollide = false,
+					Transparency = 0.25,
+					Reflectance = 0.15,
+				})
+			end
+		end,
+	},
+	{
+		id = "railing_hands",
+		desc = "手すりの外側から誰かの手がかかっていた",
+		apply = function(_refs, ctx)
+			local skin = Color3.fromRGB(196, 186, 176)
+			for _, z in ipairs({ 47, 49.3 }) do
+				-- 手の甲（外側に垂れている部分）と、手すりの上に乗った指
+				part(ctx.model, "HandBack", Vector3.new(0.15, 0.7, 0.55), at(5.95, 3.45, z), skin, Enum.Material.SmoothPlastic, { CanCollide = false })
+				part(ctx.model, "HandFingers", Vector3.new(0.55, 0.12, 0.55), at(5.7, 3.81, z), skin, Enum.Material.SmoothPlastic, { CanCollide = false })
+			end
+		end,
+	},
+
 	---------------------------------------------------------------- 人影
 	{
 		id = "shadow_figure",

@@ -18,7 +18,7 @@ roblox-ihen-danchi/
    ├─ server/                    → ServerScriptService/IhenDanchi（フォルダ）
    │  ├─ GameServer.server.luau  … Script：ゲームの進行と判定
    │  ├─ HallwayBuilder.luau     … ModuleScript：廊下を Part で組み立てる
-   │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（20種類）
+   │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（30種類）
    │  └─ Sounds.luau             … ModuleScript：効果音のID設定と再生
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
@@ -127,15 +127,18 @@ Studio の Rojo プラグインから Connect すると、ファイルがその�
 ```
 
 `refs` に入っているもの（`HallwayBuilder.luau` の `build` を参照）:
-`doors`（`slab` `knob` `label` `mat` `model`）、`lights`（`part` `light`）、`windows`、`parapets`、`plant`、`extinguisher`、`meter`、`posterLabel`、`floorLabel`、`endFloorLabel`、`clockSpeed`、`ceiling`、`frontWall`
+`doors`（`slab` `knob` `label` `mat` `model`）、`lights`（`part` `light`）、`windows`、`parapets`、`plant`、`extinguisher`、`meter`、`posterLabel`、`rulesLabel`、`floorLabel`、`endFloorLabel`、`clockSpeed`、`ceiling`、`frontWall`
 
-## 入っている異変（20種類）
+## 入っている異変（30種類）
 
 ドアの内側からノック（音のみ）／赤いドア／部屋番号の重複／開いたドアの奥の目／ドアが1枚多い／近づいてくるドア／玄関マットが消える／蛍光灯のちらつき／赤い照明／消火器がない／天井の消火器／巨大な鉢植え／逆回りの時計／掲示板の文面が違う／階数表示の食い違い／奥の天井が低い／手すりの欠け／向かいの棟の窓が赤い／向かいの棟が真っ暗／奥に立つ黒い人影
+／ドアノブが反対側／部屋番号の並びが逆／蛍光灯が1本ない／垂れ下がって揺れる蛍光灯／止まった時計／枯れた鉢植え／案内板の内容が違う／向かいの窓に人影／濡れた足跡／手すりにかかる手
+
+「ノック」は音だけの異変なので、`knock` の効果音IDを設定したときだけ出題されます（未設定なら29種類から出題）。
 
 ## 次にやると良いこと
 
-- 音の異変を増やす（足音がついてくる、時計が止まって静かになる など）
+- 音の異変を増やす（足音がついてくる など）
 - ベストタイムを DataStore に保存して、次に遊んだときも残るようにする
-- 異変を増やす（目標30種類以上）。気づきにくい異変と、すぐ分かる異変を混ぜる
+- 遊んでもらって、気づかれにくすぎる異変・簡単すぎる異変を調整する
 - サムネイルとアイコンをオリジナルで作る

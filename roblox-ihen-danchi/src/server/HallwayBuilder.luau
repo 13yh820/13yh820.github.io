@@ -204,7 +204,7 @@ function Builder.build(parent: Instance, floorNumber: number, isGoal: boolean)
 
 	-- ルール看板（振り返ると見える位置）
 	local rules = part(model, "RulesBoard", Vector3.new(0.1, 3.6, 5), at(-4.95, 4.6, -5), Color3.fromRGB(28, 36, 62))
-	addText(
+	refs.rulesLabel = addText(
 		rules,
 		Enum.NormalId.Right,
 		"【ご案内】\n・いつもと違うことに気づいたら、引き返してください。\n・何もおかしくなければ、そのまま先へ進んでください。\n・1階まで下りれば、外に出られます。",
