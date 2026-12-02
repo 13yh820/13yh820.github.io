@@ -228,7 +228,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.072)
+	b.Size = UDim2.fromScale(0.75, 0.062)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -264,16 +264,17 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	return b
 end
 
-local startButton = makeButton("Start", "はじめる", 0.52)
-local howButton = makeButton("HowTo", "あそびかた", 0.60)
-local rankButton = makeButton("Ranking", "ランキング", 0.68)
-local shopButton = makeButton("Shop", "ショップ", 0.76)
-local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.84)
+local startButton = makeButton("Start", "はじめる", 0.50)
+local howButton = makeButton("HowTo", "あそびかた", 0.575)
+local rankButton = makeButton("Ranking", "ランキング", 0.65)
+local shopButton = makeButton("Shop", "ショップ", 0.725)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.80)
+local settingsButton = makeButton("Settings", "設定", 0.875)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
 	Name = "Record",
-	Position = UDim2.fromScale(0, 0.93),
+	Position = UDim2.fromScale(0, 0.95),
 	Size = UDim2.fromScale(0.8, 0.045),
 	Font = Enum.Font.Gotham,
 	Text = "",
@@ -309,7 +310,9 @@ for name, volume in pairs(BGM_VOLUME) do
 	end
 end
 
-local bgmEnabled = true
+-- 設定（音量・視野角など）。中身は下の「設定」の項で読み込み・保存する
+local DEFAULT_SETTINGS = { bgm = 70, sfx = 100, ambient = 100, fov = 70, brightness = 0, reduceFlash = false }
+local settings = table.clone(DEFAULT_SETTINGS)
 local currentBgm: string? = nil
 
 local function playBgm(name: string?)
@@ -332,7 +335,7 @@ local function playBgm(name: string?)
 		s.TimePosition = 0
 		s:Play()
 	end
-	tween(s, 2, { Volume = if bgmEnabled then BGM_VOLUME[name :: string] else 0 })
+	tween(s, 2, { Volume = BGM_VOLUME[name :: string] * settings.bgm / 100 })
 end
 
 -- 下の階ほど、ゲーム中の曲の音程をわずかに下げて不穏にする
@@ -342,29 +345,6 @@ local function setBgmFloor(floor: number)
 		tween(s, 2, { PlaybackSpeed = 1 - math.clamp(10 - floor, 0, 9) * 0.008 })
 	end
 end
-
-local bgmToggle = Instance.new("TextButton")
-bgmToggle.Name = "BgmToggle"
-bgmToggle.AnchorPoint = Vector2.new(1, 1)
-bgmToggle.Position = UDim2.new(1, -24, 1, -46)
-bgmToggle.Size = UDim2.fromOffset(110, 22)
-bgmToggle.BackgroundTransparency = 1
-bgmToggle.Font = Enum.Font.GothamBold
-bgmToggle.TextScaled = true
-bgmToggle.TextXAlignment = Enum.TextXAlignment.Right
-bgmToggle.Visible = next(bgm) ~= nil -- BGMが1曲も設定されていなければ出さない
-bgmToggle.Parent = titleRoot
-
-local function updateBgmToggle()
-	bgmToggle.Text = if bgmEnabled then "BGM：ON" else "BGM：OFF"
-	bgmToggle.TextColor3 = if bgmEnabled then WHITE else DIM
-end
-bgmToggle.Activated:Connect(function()
-	bgmEnabled = not bgmEnabled
-	updateBgmToggle()
-	playBgm(currentBgm)
-end)
-updateBgmToggle()
 
 -- あそびかた
 local howPanel = Instance.new("Frame")
@@ -891,7 +871,7 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(math.random() * 4 + 1.5)
-		if titleGui.Enabled then
+		if titleGui.Enabled and not settings.reduceFlash then
 			for _ = 1, math.random(1, 3) do
 				titleText.TextTransparency = 0.75
 				task.wait(0.04 + math.random() * 0.06)
@@ -920,6 +900,264 @@ local function updateRecord()
 end
 player:GetAttributeChangedSignal("BestTime"):Connect(updateRecord)
 
+---------------------------------------------------------------- 設定
+-- 値はサーバー経由で DataStore に保存され、次に遊んだときも残る。
+local Lighting = game:GetService("Lighting")
+local colorFx = Instance.new("ColorCorrectionEffect")
+colorFx.Name = "IhenDanchiBrightness"
+colorFx.Parent = Lighting -- クライアントで作ったので自分の画面にだけ効く
+
+local function refreshBgmVolume()
+	local s = currentBgm and bgm[currentBgm]
+	if s and s.IsPlaying then
+		tween(s, 0.4, { Volume = BGM_VOLUME[currentBgm :: string] * settings.bgm / 100 })
+	end
+end
+
+local function applySettings()
+	local sfx = SoundService:FindFirstChild("IhenDanchi_SFX")
+	if sfx then
+		(sfx :: SoundGroup).Volume = settings.sfx / 100
+	end
+	local ambient = SoundService:FindFirstChild("IhenDanchi_Ambient")
+	if ambient then
+		(ambient :: SoundGroup).Volume = settings.ambient / 100
+	end
+	camera.FieldOfView = settings.fov
+	colorFx.Brightness = settings.brightness * 0.04
+	refreshBgmVolume()
+end
+SoundService.ChildAdded:Connect(function(child)
+	if child:IsA("SoundGroup") then
+		applySettings()
+	end
+end)
+
+local saveToken = 0
+local savePending = false
+local function queueSave()
+	saveToken += 1
+	local token = saveToken
+	savePending = true
+	task.delay(1.5, function()
+		if token == saveToken then
+			savePending = false
+			remote:FireServer("saveSettings", settings)
+		end
+	end)
+end
+
+-- 画面
+local settingsGui = Instance.new("ScreenGui")
+settingsGui.Name = "IhenDanchiSettings"
+settingsGui.ResetOnSpawn = false
+settingsGui.IgnoreGuiInset = true
+settingsGui.DisplayOrder = 30 -- 暗転やタイトルより上
+settingsGui.Parent = player.PlayerGui
+
+local settingsPanel = Instance.new("Frame")
+settingsPanel.Name = "Panel"
+settingsPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+settingsPanel.Position = UDim2.fromScale(0.5, 0.5)
+settingsPanel.Size = UDim2.fromScale(0.56, 0.76)
+settingsPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+settingsPanel.BackgroundTransparency = 0.05
+settingsPanel.BorderSizePixel = 0
+settingsPanel.Visible = false
+settingsPanel.Parent = settingsGui
+local settingsSize = Instance.new("UISizeConstraint")
+settingsSize.MinSize = Vector2.new(330, 420)
+settingsSize.MaxSize = Vector2.new(720, 620)
+settingsSize.Parent = settingsPanel
+local settingsStroke = Instance.new("UIStroke")
+settingsStroke.Color = Color3.fromRGB(60, 60, 66)
+settingsStroke.Parent = settingsPanel
+
+label(settingsPanel, {
+	Position = UDim2.fromScale(0.06, 0.04),
+	Size = UDim2.fromScale(0.6, 0.07),
+	Text = "設定",
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+local ROW_H = 0.085
+local settingsRows: { () -> () } = {} -- 表示を更新する関数の一覧
+
+local function rowLabel(i: number, text: string)
+	label(settingsPanel, {
+		Position = UDim2.fromScale(0.06, 0.14 + (i - 1) * ROW_H + 0.015),
+		Size = UDim2.fromScale(0.46, ROW_H - 0.035),
+		Font = Enum.Font.Gotham,
+		Text = text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+end
+
+-- ＜ 値 ＞ で増減する行
+local function stepperRow(i: number, text: string, key: string, minV: number, maxV: number, step: number, fmt: (number) -> string)
+	rowLabel(i, text)
+	local y = 0.14 + (i - 1) * ROW_H + 0.01
+	local minus = smallButton(settingsPanel, { Position = UDim2.fromScale(0.55, y), Size = UDim2.fromScale(0.09, ROW_H - 0.025), Text = "＜" })
+	local value = label(settingsPanel, { Position = UDim2.fromScale(0.65, y + 0.008), Size = UDim2.fromScale(0.18, ROW_H - 0.04), ZIndex = 7 })
+	local plus = smallButton(settingsPanel, { Position = UDim2.fromScale(0.84, y), Size = UDim2.fromScale(0.09, ROW_H - 0.025), Text = "＞" })
+	local function refresh()
+		value.Text = fmt(settings[key])
+	end
+	local function change(delta: number)
+		settings[key] = math.clamp(settings[key] + delta, minV, maxV)
+		refresh()
+		applySettings()
+		queueSave()
+	end
+	minus.Activated:Connect(function()
+		change(-step)
+	end)
+	plus.Activated:Connect(function()
+		change(step)
+	end)
+	table.insert(settingsRows, refresh)
+end
+
+-- ON / OFF を切り替える行
+local function toggleRow(i: number, text: string, get: () -> boolean, set: (boolean) -> ())
+	rowLabel(i, text)
+	local y = 0.14 + (i - 1) * ROW_H + 0.01
+	local b = smallButton(settingsPanel, { Position = UDim2.fromScale(0.55, y), Size = UDim2.fromScale(0.38, ROW_H - 0.025) })
+	local function refresh()
+		local on = get()
+		b.Text = if on then "ON" else "OFF"
+		b.TextColor3 = if on then WHITE else DIM
+		b.BackgroundColor3 = if on then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
+	end
+	b.Activated:Connect(function()
+		set(not get())
+		refresh()
+	end)
+	table.insert(settingsRows, refresh)
+	return refresh
+end
+
+local percent = function(v: number)
+	return v .. "%"
+end
+stepperRow(1, "BGM の音量", "bgm", 0, 100, 10, percent)
+stepperRow(2, "効果音の音量", "sfx", 0, 100, 10, percent)
+stepperRow(3, "環境音の音量（風・蛍光灯）", "ambient", 0, 100, 10, percent)
+stepperRow(4, "視野角", "fov", 60, 90, 5, function(v)
+	return v .. "°"
+end)
+stepperRow(5, "明るさ", "brightness", -2, 3, 1, function(v)
+	return if v > 0 then "+" .. v elseif v == 0 then "標準" else tostring(v)
+end)
+toggleRow(6, "点滅を減らす", function()
+	return settings.reduceFlash
+end, function(on)
+	settings.reduceFlash = on
+	queueSave()
+end)
+local refreshCharmRow = toggleRow(7, "お守りを使う", function()
+	return player:GetAttribute("CharmEnabled") ~= false
+end, function(on)
+	remote:FireServer("setCharm", on)
+end)
+player:GetAttributeChangedSignal("CharmEnabled"):Connect(refreshCharmRow)
+
+label(settingsPanel, {
+	Position = UDim2.fromScale(0.06, 0.14 + 7 * ROW_H),
+	Size = UDim2.fromScale(0.88, 0.04),
+	Font = Enum.Font.Gotham,
+	Text = "「点滅を減らす」をONにすると、蛍光灯がちらつく異変とタイトル文字の瞬きがなくなります",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+local function refreshSettingsUI()
+	for _, refresh in ipairs(settingsRows) do
+		refresh()
+	end
+end
+
+local resetButton = smallButton(settingsPanel, {
+	Position = UDim2.fromScale(0.06, 0.86),
+	Size = UDim2.fromScale(0.4, 0.09),
+	Text = "初期設定に戻す",
+})
+resetButton.Activated:Connect(function()
+	settings = table.clone(DEFAULT_SETTINGS)
+	refreshSettingsUI()
+	applySettings()
+	queueSave()
+end)
+
+local settingsClose = smallButton(settingsPanel, {
+	Position = UDim2.fromScale(0.54, 0.86),
+	Size = UDim2.fromScale(0.4, 0.09),
+	Text = "とじる",
+})
+settingsClose.Modal = true -- ゲーム中（一人称）でもマウスを使えるようにする
+
+local function closeSettings()
+	settingsPanel.Visible = false
+	if not inTitle and controls then
+		controls:Enable()
+	end
+end
+local function openSettings()
+	refreshSettingsUI()
+	settingsPanel.Visible = true
+	if not inTitle and controls then
+		controls:Disable() -- 設定中は歩かない
+	end
+	UserInputService.MouseIconEnabled = true
+end
+settingsClose.Activated:Connect(closeSettings)
+
+-- サーバーから保存済みの設定が届いたら反映
+local function loadSettings()
+	if savePending then
+		return -- 自分の変更を送る前なら、そちらを優先
+	end
+	local saved = decodeAttr(player, "Settings", nil)
+	if type(saved) == "table" then
+		for k, v in pairs(DEFAULT_SETTINGS) do
+			if typeof(saved[k]) == typeof(v) then
+				settings[k] = saved[k]
+			end
+		end
+	end
+	refreshSettingsUI()
+	applySettings()
+end
+player:GetAttributeChangedSignal("Settings"):Connect(loadSettings)
+loadSettings()
+
+-- 開き方：タイトルの「設定」／ゲーム中は P キー／スマホは右上のボタン
+settingsButton.Activated:Connect(function()
+	closeAllPanels()
+	openSettings()
+end)
+local settingsHudButton = smallButton(gui, {
+	Name = "SettingsButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -24, 0, 24),
+	Size = UDim2.fromOffset(110, 40),
+	BackgroundTransparency = 0.3,
+	Text = "設定 [P]",
+	Visible = false,
+	ZIndex = 4,
+})
+settingsHudButton.Activated:Connect(openSettings)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or input.KeyCode ~= Enum.KeyCode.P then
+		return
+	end
+	if settingsPanel.Visible then
+		closeSettings()
+	else
+		openSettings()
+	end
+end)
+
 ---------------------------------------------------------------- 画面の切り替え
 local busy = false
 local awaitingStart = false
@@ -933,6 +1171,8 @@ local function showTitle()
 	setFlashlight(false)
 	floorLabel.Visible = false
 	showHint(nil)
+	settingsHudButton.Visible = false
+	closeSettings()
 	titleGui.Enabled = true
 	if controls then
 		controls:Disable()
@@ -974,6 +1214,8 @@ local function startGame(action: string?)
 	end
 	inTitle = false
 	floorLabel.Visible = true
+	settingsHudButton.Visible = true
+	closeSettings()
 	showHint(nil)
 	updateHud()
 	-- サーバーが準備中で受け付けなかったときのために、返事が来るまで送り直す

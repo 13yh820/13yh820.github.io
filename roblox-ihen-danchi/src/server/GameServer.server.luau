@@ -319,6 +319,13 @@ local function buildFloor(forced: (string | boolean)?)
 		chosen = findAnomaly(forced)
 	elseif forced == nil and floor ~= TOP_FLOOR and floor ~= GOAL_FLOOR and rng:NextNumber() > NORMAL_CHANCE then
 		chosen = nextAnomaly()
+		-- 「点滅を減らす」設定なら、点滅する異変は引き直す
+		local viewer = Players:GetPlayers()[1]
+		local tries = 0
+		while chosen and chosen.flashing and viewer and viewer:GetAttribute("ReduceFlash") == true and tries < #Anomalies.list do
+			chosen = nextAnomaly()
+			tries += 1
+		end
 	end
 	if chosen then
 		currentAnomaly = chosen
@@ -625,6 +632,17 @@ end
 
 remote.OnServerEvent:Connect(function(player, action, value)
 	-- ショップの「お守りを使う」切り替え
+	-- 設定画面の内容を保存
+	if action == "saveSettings" then
+		local data = PlayerData.get(player)
+		local clean = PlayerData.cleanSettings(value)
+		player:SetAttribute("ReduceFlash", clean.reduceFlash == true)
+		if data then
+			data.settings = clean
+			PlayerData.markDirty(player)
+		end
+		return
+	end
 	if action == "setCharm" then
 		player:SetAttribute("CharmEnabled", value == true)
 		return

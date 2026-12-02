@@ -133,6 +133,7 @@ Anomalies.list = {
 	---------------------------------------------------------------- 照明
 	{
 		id = "flicker",
+		flashing = true, -- 「点滅を減らす」設定の人には出さない
 		desc = "蛍光灯がちらついていた",
 		apply = function(refs, ctx)
 			local targets = { refs.lights[4], refs.lights[6], refs.lights[7] }

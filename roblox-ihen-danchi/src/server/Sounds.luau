@@ -6,7 +6,25 @@
 -- 空欄の音は鳴らないだけで、ゲームはそのまま動く。
 
 
+local SoundService = game:GetService("SoundService")
+
 local Sounds = {}
+
+-- 音量を設定画面から別々に変えられるよう、効果音と環境音をグループに分ける。
+-- （グループの音量はクライアント側で変えるので、その人にだけ効く）
+local function makeGroup(name: string): SoundGroup
+	local g = SoundService:FindFirstChild(name)
+	if not g then
+		g = Instance.new("SoundGroup")
+		g.Name = name
+		g.Volume = 1
+		g.Parent = SoundService
+	end
+	return g :: SoundGroup
+end
+local GROUP_SFX = makeGroup("IhenDanchi_SFX")
+local GROUP_AMBIENT = makeGroup("IhenDanchi_Ambient")
+local AMBIENT_SOUNDS = { ambience = true, hum = true }
 
 Sounds.IDS = {
 	hum = "", -- hum.ogg       蛍光灯のジー音（ループ）
@@ -86,6 +104,7 @@ function Sounds.make(name: string, parent: Instance?, props: { [string]: any }?)
 			(s :: any)[k] = v
 		end
 	end
+	s.SoundGroup = if AMBIENT_SOUNDS[name] then GROUP_AMBIENT else GROUP_SFX
 	s.Parent = parent or workspace -- 部品以外に入れると距離に関係なく聞こえる
 	return s
 end

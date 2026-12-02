@@ -49,6 +49,31 @@ local function retry(label: string, fn: () -> any): (boolean, any)
 	return false, nil
 end
 
+-- 設定画面の値を検査して、知らない項目や範囲外の値を捨てる
+local SETTING_RULES = {
+	bgm = { 0, 100 },
+	sfx = { 0, 100 },
+	ambient = { 0, 100 },
+	fov = { 60, 90 },
+	brightness = { -2, 3 },
+}
+function PlayerData.cleanSettings(raw: any): { [string]: any }
+	local out = {}
+	if type(raw) ~= "table" then
+		return out
+	end
+	for name, range in pairs(SETTING_RULES) do
+		local v = tonumber(raw[name])
+		if v then
+			out[name] = math.clamp(math.floor(v + 0.5), range[1], range[2])
+		end
+	end
+	if type(raw.reduceFlash) == "boolean" then
+		out.reduceFlash = raw.reduceFlash
+	end
+	return out
+end
+
 -- 画面に必要な値を属性に反映する
 function PlayerData.publish(player: Player)
 	local data = sessions[player]
@@ -57,6 +82,8 @@ function PlayerData.publish(player: Player)
 	end
 	player:SetAttribute("Charms", data.charms)
 	player:SetAttribute("TutorialDone", data.tutorialDone == true)
+	player:SetAttribute("Settings", HttpService:JSONEncode(data.settings))
+	player:SetAttribute("ReduceFlash", data.settings.reduceFlash == true)
 	local found = {}
 	for id in pairs(data.found) do
 		table.insert(found, id)
@@ -65,7 +92,7 @@ function PlayerData.publish(player: Player)
 end
 
 function PlayerData.load(player: Player)
-	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, loaded = true }
+	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {}, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -76,6 +103,7 @@ function PlayerData.load(player: Player)
 				data.found = if type(saved.found) == "table" then saved.found else {}
 				data.receipts = if type(saved.receipts) == "table" then saved.receipts else {}
 				data.tutorialDone = saved.tutorialDone == true
+				data.settings = PlayerData.cleanSettings(saved.settings)
 			end
 		else
 			-- 読み込めなかったときは保存もしない（保存済みのデータを空で上書きしないため）
@@ -101,7 +129,13 @@ function PlayerData.save(player: Player): boolean
 	if not data or not data.loaded or not store then
 		return false
 	end
-	local payload = { charms = data.charms, found = data.found, receipts = data.receipts, tutorialDone = data.tutorialDone }
+	local payload = {
+		charms = data.charms,
+		found = data.found,
+		receipts = data.receipts,
+		tutorialDone = data.tutorialDone,
+		settings = data.settings,
+	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()
 			return payload
