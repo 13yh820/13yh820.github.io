@@ -1,13 +1,64 @@
 -- UI (LocalScript)
--- 暗転・階数表示・メッセージを表示する。
+-- タイトル画面・暗転・階数表示・メッセージ・クリア画面。
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
 local remote = ReplicatedStorage:WaitForChild("IhenDanchiEvent")
+local ORIGIN: Vector3 = remote:GetAttribute("Origin") or Vector3.new(0, 200, 0)
 
+local WHITE = Color3.fromRGB(235, 233, 226)
+local DIM = Color3.fromRGB(150, 148, 140)
+local RED = Color3.fromRGB(200, 40, 35)
+
+---------------------------------------------------------------- 共通
+local function tween(obj: Instance, seconds: number, props: { [string]: any })
+	local tw = TweenService:Create(obj, TweenInfo.new(seconds, Enum.EasingStyle.Sine), props)
+	tw:Play()
+	return tw
+end
+
+local function label(parent: Instance, props: { [string]: any }): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.GothamBold
+	l.TextColor3 = WHITE
+	l.TextScaled = true
+	l.TextWrapped = true
+	for k, v in pairs(props) do
+		(l :: any)[k] = v
+	end
+	l.Parent = parent
+	return l
+end
+
+local function formatTime(sec: number): string
+	sec = math.floor(sec)
+	return ("%d:%02d"):format(sec // 60, sec % 60)
+end
+
+---------------------------------------------------------------- 操作のロック
+local controls = nil
+local inTitle = true
+
+task.spawn(function()
+	local ok, playerModule = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+	end)
+	if ok then
+		controls = playerModule:GetControls()
+		if inTitle then
+			controls:Disable()
+		end
+	end
+end)
+
+---------------------------------------------------------------- ゲーム中の画面
 local gui = Instance.new("ScreenGui")
 gui.Name = "IhenDanchiUI"
 gui.ResetOnSpawn = false
@@ -24,42 +75,26 @@ fade.BorderSizePixel = 0
 fade.ZIndex = 1
 fade.Parent = gui
 
-local floorLabel = Instance.new("TextLabel")
-floorLabel.Name = "Floor"
-floorLabel.AnchorPoint = Vector2.new(0, 0)
-floorLabel.Position = UDim2.new(0, 24, 0, 24)
-floorLabel.Size = UDim2.fromOffset(140, 56)
-floorLabel.BackgroundTransparency = 1
-floorLabel.Font = Enum.Font.GothamBold
-floorLabel.TextColor3 = Color3.fromRGB(230, 230, 230)
-floorLabel.TextStrokeTransparency = 0.6
-floorLabel.TextScaled = true
-floorLabel.TextXAlignment = Enum.TextXAlignment.Left
-floorLabel.Text = ""
-floorLabel.ZIndex = 2
-floorLabel.Parent = gui
+local floorLabel = label(gui, {
+	Name = "Floor",
+	Position = UDim2.new(0, 24, 0, 24),
+	Size = UDim2.fromOffset(140, 56),
+	TextStrokeTransparency = 0.6,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "",
+	Visible = false,
+	ZIndex = 2,
+})
 
-local message = Instance.new("TextLabel")
-message.Name = "Message"
-message.AnchorPoint = Vector2.new(0.5, 0.5)
-message.Position = UDim2.fromScale(0.5, 0.45)
-message.Size = UDim2.fromScale(0.8, 0.22)
-message.BackgroundTransparency = 1
-message.Font = Enum.Font.GothamBold
-message.TextColor3 = Color3.new(1, 1, 1)
-message.TextStrokeTransparency = 0.5
-message.TextScaled = true
-message.TextWrapped = true
-message.TextTransparency = 1
-message.TextStrokeTransparency = 1
-message.ZIndex = 3
-message.Parent = gui
-
-local function tween(obj: Instance, seconds: number, props: { [string]: any })
-	local tw = TweenService:Create(obj, TweenInfo.new(seconds, Enum.EasingStyle.Sine), props)
-	tw:Play()
-	return tw
-end
+local message = label(gui, {
+	Name = "Message",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.45),
+	Size = UDim2.fromScale(0.8, 0.22),
+	TextTransparency = 1,
+	TextStrokeTransparency = 1,
+	ZIndex = 3,
+})
 
 local messageToken = 0
 local function showMessage(text: string, color: Color3?, seconds: number?)
@@ -76,12 +111,318 @@ local function showMessage(text: string, color: Color3?, seconds: number?)
 	end)
 end
 
+---------------------------------------------------------------- タイトル画面
+local titleGui = Instance.new("ScreenGui")
+titleGui.Name = "IhenDanchiTitle"
+titleGui.ResetOnSpawn = false
+titleGui.IgnoreGuiInset = true
+titleGui.DisplayOrder = 5 -- 暗転(10)より下：暗転がタイトルの上にかぶさる
+titleGui.Parent = player.PlayerGui
+
+local titleRoot = Instance.new("Frame")
+titleRoot.Name = "Root"
+titleRoot.Size = UDim2.fromScale(1, 1)
+titleRoot.BackgroundColor3 = Color3.new(0, 0, 0)
+titleRoot.BorderSizePixel = 0
+titleRoot.Parent = titleGui
+
+-- 左側を暗くして文字を読みやすくする（右へ行くほど廊下が見える）
+local shade = Instance.new("UIGradient")
+shade.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.1),
+	NumberSequenceKeypoint.new(0.5, 0.55),
+	NumberSequenceKeypoint.new(1, 0.95),
+})
+shade.Parent = titleRoot
+
+local column = Instance.new("Frame")
+column.Name = "Column"
+column.BackgroundTransparency = 1
+column.Position = UDim2.fromScale(0.07, 0.18)
+column.Size = UDim2.fromScale(0.42, 0.7)
+column.Parent = titleRoot
+local columnSize = Instance.new("UISizeConstraint")
+columnSize.MinSize = Vector2.new(260, 0)
+columnSize.Parent = column
+
+local titleText = label(column, {
+	Name = "Title",
+	Size = UDim2.fromScale(1, 0.28),
+	Font = Enum.Font.GothamBlack,
+	Text = "異変団地",
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+label(column, {
+	Name = "Reading",
+	Position = UDim2.fromScale(0, 0.29),
+	Size = UDim2.fromScale(0.7, 0.05),
+	Font = Enum.Font.Gotham,
+	Text = "I H E N    D A N C H I",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+local rule = Instance.new("Frame")
+rule.Name = "Rule"
+rule.Position = UDim2.fromScale(0, 0.38)
+rule.Size = UDim2.new(0, 48, 0, 2)
+rule.BackgroundColor3 = RED
+rule.BorderSizePixel = 0
+rule.Parent = column
+
+label(column, {
+	Name = "Tagline",
+	Position = UDim2.fromScale(0, 0.42),
+	Size = UDim2.fromScale(1, 0.06),
+	Font = Enum.Font.Gotham,
+	Text = "いつもと違ったら、引き返せ。",
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+local function makeButton(name: string, text: string, y: number): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.AutoButtonColor = false
+	b.BackgroundTransparency = 1
+	b.Position = UDim2.fromScale(0, y)
+	b.Size = UDim2.fromScale(0.75, 0.085)
+	b.Font = Enum.Font.GothamBold
+	b.Text = "  " .. text
+	b.TextColor3 = DIM
+	b.TextScaled = true
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	b.Parent = column
+
+	local bar = Instance.new("Frame")
+	bar.Name = "Bar"
+	bar.BackgroundColor3 = RED
+	bar.BorderSizePixel = 0
+	bar.Size = UDim2.new(0, 3, 0.8, 0)
+	bar.Position = UDim2.fromScale(0, 0.1)
+	bar.BackgroundTransparency = 1
+	bar.Parent = b
+
+	local function hover(on: boolean)
+		tween(b, 0.15, { TextColor3 = if on then WHITE else DIM })
+		tween(bar, 0.15, { BackgroundTransparency = if on then 0 else 1 })
+	end
+	b.MouseEnter:Connect(function()
+		hover(true)
+	end)
+	b.MouseLeave:Connect(function()
+		hover(false)
+	end)
+	b.SelectionGained:Connect(function()
+		hover(true)
+	end)
+	b.SelectionLost:Connect(function()
+		hover(false)
+	end)
+	return b
+end
+
+local startButton = makeButton("Start", "はじめる", 0.58)
+local howButton = makeButton("HowTo", "あそびかた", 0.69)
+startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
+
+local recordLabel = label(column, {
+	Name = "Record",
+	Position = UDim2.fromScale(0, 0.86),
+	Size = UDim2.fromScale(0.8, 0.045),
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+label(titleRoot, {
+	Name = "Headphones",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -24, 1, -20),
+	Size = UDim2.new(0.3, 0, 0, 18),
+	Font = Enum.Font.Gotham,
+	Text = "ヘッドホン推奨",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Right,
+})
+
+-- あそびかた
+local howPanel = Instance.new("Frame")
+howPanel.Name = "HowToPanel"
+howPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+howPanel.Position = UDim2.fromScale(0.5, 0.5)
+howPanel.Size = UDim2.fromScale(0.6, 0.62)
+howPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+howPanel.BackgroundTransparency = 0.08
+howPanel.BorderSizePixel = 0
+howPanel.Visible = false
+howPanel.ZIndex = 5
+howPanel.Parent = titleRoot
+local howSize = Instance.new("UISizeConstraint")
+howSize.MinSize = Vector2.new(300, 260)
+howSize.MaxSize = Vector2.new(760, 520)
+howSize.Parent = howPanel
+local howStroke = Instance.new("UIStroke")
+howStroke.Color = Color3.fromRGB(60, 60, 66)
+howStroke.Parent = howPanel
+
+label(howPanel, {
+	Position = UDim2.fromScale(0.07, 0.07),
+	Size = UDim2.fromScale(0.86, 0.1),
+	Text = "あそびかた",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+label(howPanel, {
+	Position = UDim2.fromScale(0.07, 0.22),
+	Size = UDim2.fromScale(0.86, 0.52),
+	Font = Enum.Font.Gotham,
+	Text = "夜の団地の10階から、外を目指す。\n\n"
+		.. "廊下を歩いて、いつもと違うところがないか確かめる。\n"
+		.. "・異変があれば → 引き返す\n"
+		.. "・異変がなければ → 奥の階段へ進む\n\n"
+		.. "正しければ1階下へ。間違えると10階からやり直し。\n"
+		.. "10階は必ずいつもどおりの廊下。よく覚えておこう。",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ZIndex = 6,
+})
+local closeButton = Instance.new("TextButton")
+closeButton.Name = "Close"
+closeButton.AnchorPoint = Vector2.new(0.5, 1)
+closeButton.Position = UDim2.fromScale(0.5, 0.93)
+closeButton.Size = UDim2.fromScale(0.3, 0.1)
+closeButton.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+closeButton.BorderSizePixel = 0
+closeButton.Font = Enum.Font.GothamBold
+closeButton.Text = "とじる"
+closeButton.TextColor3 = WHITE
+closeButton.TextScaled = true
+closeButton.ZIndex = 6
+closeButton.Parent = howPanel
+local closePad = Instance.new("UIPadding")
+closePad.PaddingTop = UDim.new(0.2, 0)
+closePad.PaddingBottom = UDim.new(0.2, 0)
+closePad.Parent = closeButton
+
+---------------------------------------------------------------- タイトルの演出
+-- タイトル文字がときどき蛍光灯のように瞬く
+task.spawn(function()
+	while true do
+		task.wait(math.random() * 4 + 1.5)
+		if titleGui.Enabled then
+			for _ = 1, math.random(1, 3) do
+				titleText.TextTransparency = 0.75
+				task.wait(0.04 + math.random() * 0.06)
+				titleText.TextTransparency = 0
+				task.wait(0.05 + math.random() * 0.1)
+			end
+		end
+	end
+end)
+
+-- 背景：廊下の奥をゆっくり見つめるカメラ
+local camTime = 0
+local function titleCamera(dt: number)
+	camTime += dt
+	local pos = ORIGIN + Vector3.new(math.sin(camTime * 0.11) * 0.8, 5.3 + math.sin(camTime * 0.9) * 0.04, 12 + math.sin(camTime * 0.07) * 6)
+	local target = ORIGIN + Vector3.new(math.sin(camTime * 0.05) * 1.5, 4.3, 88)
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.lookAt(pos, target)
+end
+
+---------------------------------------------------------------- 記録
+local bestTime: number? = nil
+local runStart = 0
+local misses = 0
+
+local function updateRecord()
+	recordLabel.Text = if bestTime then "ベストタイム  " .. formatTime(bestTime) else ""
+end
+
+---------------------------------------------------------------- 画面の切り替え
+local busy = false
+local awaitingStart = false
+
+local function showTitle()
+	inTitle = true
+	busy = false
+	updateRecord()
+	howPanel.Visible = false
+	floorLabel.Visible = false
+	titleGui.Enabled = true
+	if controls then
+		controls:Disable()
+	end
+	UserInputService.MouseIconEnabled = true
+	RunService:BindToRenderStep("IhenDanchiTitleCam", Enum.RenderPriority.Camera.Value + 1, titleCamera)
+	tween(fade, 1.5, { BackgroundTransparency = 1 })
+end
+
+local function startGame()
+	if busy or not inTitle then
+		return
+	end
+	busy = true
+	fade.BackgroundColor3 = Color3.new(0, 0, 0)
+	tween(fade, 0.8, { BackgroundTransparency = 0 }).Completed:Wait()
+
+	RunService:UnbindFromRenderStep("IhenDanchiTitleCam")
+	titleGui.Enabled = false
+	camera.CameraType = Enum.CameraType.Custom
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	if controls then
+		controls:Enable()
+	end
+	inTitle = false
+	floorLabel.Visible = true
+	misses = 0
+	runStart = os.clock()
+	-- サーバーが準備中で受け付けなかったときのために、返事が来るまで送り直す
+	awaitingStart = true
+	task.spawn(function()
+		while awaitingStart do
+			remote:FireServer("start")
+			task.wait(2)
+		end
+	end)
+end
+
+startButton.Activated:Connect(startGame)
+howButton.Activated:Connect(function()
+	howPanel.Visible = true
+end)
+closeButton.Activated:Connect(function()
+	howPanel.Visible = false
+end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or not inTitle then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
+		if howPanel.Visible then
+			howPanel.Visible = false
+		else
+			startGame()
+		end
+	end
+end)
+
+---------------------------------------------------------------- サーバーからの合図
 remote.OnClientEvent:Connect(function(action: string, data: any)
 	if action == "fadeOut" then
 		fade.BackgroundColor3 = Color3.new(0, 0, 0)
 		tween(fade, 0.6, { BackgroundTransparency = 0 })
 	elseif action == "fadeIn" then
+		awaitingStart = false
 		floorLabel.Text = data.floor .. "F"
+		if data.correct == false then
+			misses += 1
+		end
 		if data.msg then
 			showMessage(data.msg, data.color, 3.5)
 		end
@@ -89,13 +430,20 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
 	elseif action == "clear" then
+		local elapsed = os.clock() - runStart
+		local isBest = bestTime == nil or elapsed < (bestTime :: number)
+		if isBest then
+			bestTime = elapsed
+		end
 		fade.BackgroundColor3 = Color3.new(1, 1, 1)
 		tween(fade, 1.5, { BackgroundTransparency = 0 })
-		floorLabel.Text = ""
+		floorLabel.Visible = false
 		task.delay(1.2, function()
-			showMessage("外に出られた。\nCLEAR", Color3.fromRGB(20, 20, 20), 5)
+			local text = ("外に出られた。\nクリアタイム %s　やり直し %d回%s"):format(formatTime(elapsed), misses, if isBest then "\nベスト更新" else "")
+			showMessage(text, Color3.fromRGB(20, 20, 20), 4.5)
 		end)
+		task.delay(6.5, showTitle)
 	end
 end)
 
-remote:FireServer("ready")
+showTitle()

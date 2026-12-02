@@ -21,7 +21,7 @@ roblox-ihen-danchi/
    │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（20種類）
    │  └─ Sounds.luau             … ModuleScript：効果音のID設定と再生
    └─ client/
-      └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：暗転・階数表示
+      └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音（.ogg、12個）。Roblox にアップロードして使う
 tools/generate_sounds.py         … 効果音を合成したスクリプト（作り直すとき用）
 ```
@@ -94,6 +94,9 @@ Studio の Rojo プラグインから Connect すると、ファイルがその�
 
 ## 遊び方とデバッグ
 
+- 起動するとタイトル画面になります。背景では廊下の奥をカメラがゆっくり映します
+  - 「はじめる」（または Enter キー）でスタート、「あそびかた」でルール説明
+  - クリアすると、クリアタイムとやり直した回数が出て、タイトル画面に戻ります。タイトルにはベストタイムが表示されます（サーバーを抜けるとリセットされます）
 - 一人称視点で、移動は WASD。ジャンプはできません
 - 最上階（10F）は必ず正常な廊下です。まずはここで「いつもの廊下」を覚えてください
 - 間違えると、見逃した異変が画面に表示されます
@@ -133,6 +136,6 @@ Studio の Rojo プラグインから Connect すると、ファイルがその�
 ## 次にやると良いこと
 
 - 音の異変を増やす（足音がついてくる、時計が止まって静かになる など）
-- タイトル画面とクリアタイムの記録（DataStore）
+- ベストタイムを DataStore に保存して、次に遊んだときも残るようにする
 - 異変を増やす（目標30種類以上）。気づきにくい異変と、すぐ分かる異変を混ぜる
 - サムネイルとアイコンをオリジナルで作る

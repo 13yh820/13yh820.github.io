@@ -24,6 +24,7 @@ local ARM_RATIO = 0.35 -- 廊下のこの割合まで進んだら「引き返し
 ---------------------------------------------------------------- 環境
 local remote = Instance.new("RemoteEvent")
 remote.Name = "IhenDanchiEvent"
+remote:SetAttribute("Origin", Builder.ORIGIN) -- タイトル画面のカメラ位置に使う
 remote.Parent = ReplicatedStorage
 
 for _, child in ipairs(Lighting:GetChildren()) do
@@ -68,6 +69,7 @@ local refs: any = nil
 local currentAnomaly: any = nil
 local conns: { RBXScriptConnection } = {}
 local busy = false
+local started = false -- タイトル画面の間は false（判定しない）
 local armed = false
 local bag: { number } = {}
 
@@ -161,7 +163,7 @@ local function placeAtSpawn(character: Model)
 	armed = false
 end
 
-local INTRO = "異変団地\n10階から1階まで下りて、外へ出よう"
+local INTRO = "10階から1階まで下りて、外へ出よう"
 
 local function transition(player: Player, choice: "forward" | "back")
 	busy = true
@@ -172,16 +174,17 @@ local function transition(player: Player, choice: "forward" | "back")
 			busy = false
 			return
 		end
+		started = false
 		remote:FireClient(player, "clear")
 		Sounds.play("clear")
-		task.wait(8)
+		task.wait(6)
+		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
 		floor = TOP_FLOOR
 		table.clear(bag)
 		buildFloor()
 		if player.Character then
 			placeAtSpawn(player.Character)
 		end
-		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
 		busy = false
 		return
 	end
@@ -210,7 +213,7 @@ local function transition(player: Player, choice: "forward" | "back")
 	if player.Character then
 		placeAtSpawn(player.Character)
 	end
-	remote:FireClient(player, "fadeIn", { floor = floor, msg = msg, color = color })
+	remote:FireClient(player, "fadeIn", { floor = floor, msg = msg, color = color, correct = correct })
 	Sounds.play(if correct then "correct" else "wrong")
 	task.wait(0.5)
 	busy = false
@@ -218,7 +221,7 @@ end
 
 ---------------------------------------------------------------- 判定ループ
 RunService.Heartbeat:Connect(function()
-	if busy then
+	if busy or not started then
 		return
 	end
 	local root, player = getRoot()
@@ -266,8 +269,18 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 remote.OnServerEvent:Connect(function(player, action)
-	if action == "ready" then
+	-- タイトル画面で「はじめる」を押した
+	if action == "start" and not started and not busy then
+		busy = true
+		floor = TOP_FLOOR
+		table.clear(bag)
+		buildFloor()
+		if player.Character then
+			placeAtSpawn(player.Character)
+		end
+		started = true
 		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
+		busy = false
 	end
 end)
 
