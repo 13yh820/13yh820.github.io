@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local StarterPlayer = game:GetService("StarterPlayer")
+local DataStoreService = game:GetService("DataStoreService")
 
 local Builder = require(script.Parent.HallwayBuilder)
 local Anomalies = require(script.Parent.Anomalies)
@@ -20,6 +21,85 @@ local TOP_FLOOR = 10 -- スタートの階
 local GOAL_FLOOR = 1 -- ここに着いたら出口がある
 local NORMAL_CHANCE = 0.35 -- 異変が「ない」確率
 local ARM_RATIO = 0.35 -- 廊下のこの割合まで進んだら「引き返し」判定が有効になる
+
+---------------------------------------------------------------- ベストタイム（DataStore）
+-- 保存するのは「秒（小数2桁）」。キーはプレイヤーごとに best_<UserId>。
+-- 画面には player の属性 "BestTime" で伝える（クライアントはそれを表示するだけ）。
+local STORE_NAME = "IhenDanchi_BestTime_v1"
+
+local bestStore: DataStore? = nil
+do
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		bestStore = result
+	else
+		warn("[異変団地] DataStore を使えません。ベストタイムは保存されません: " .. tostring(result))
+	end
+end
+
+local function storeKey(player: Player): string
+	return "best_" .. player.UserId
+end
+
+-- 失敗したら少し待って最大3回までやり直す
+local function withRetry(label: string, fn: () -> any): (boolean, any)
+	for attempt = 1, 3 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn(("[異変団地] %s に失敗 (%d/3): %s"):format(label, attempt, tostring(result)))
+		task.wait(attempt * 2)
+	end
+	return false, nil
+end
+
+local function loadBest(player: Player)
+	if not bestStore then
+		return
+	end
+	local ok, value = withRetry("ベストタイムの読み込み", function()
+		return (bestStore :: DataStore):GetAsync(storeKey(player))
+	end)
+	if ok and typeof(value) == "number" and player.Parent then
+		local current = player:GetAttribute("BestTime")
+		if typeof(current) ~= "number" or value < current then
+			player:SetAttribute("BestTime", value)
+		end
+	end
+end
+
+-- 記録を反映して保存する。今回がベストなら true
+local function submitTime(player: Player, seconds: number): boolean
+	seconds = math.floor(seconds * 100) / 100
+	local prev = player:GetAttribute("BestTime")
+	local isBest = typeof(prev) ~= "number" or seconds < prev
+	if isBest then
+		player:SetAttribute("BestTime", seconds)
+	end
+	if bestStore then
+		task.spawn(function()
+			local saved = seconds
+			local ok = withRetry("ベストタイムの保存", function()
+				return (bestStore :: DataStore):UpdateAsync(storeKey(player), function(old)
+					if typeof(old) == "number" and old <= seconds then
+						saved = old
+						return nil -- 保存済みの記録のほうが速いので書き換えない
+					end
+					saved = seconds
+					return seconds
+				end)
+			end)
+			-- 保存済みの記録がもっと速かった場合（読み込みが間に合わなかった時など）は表示を合わせる
+			if ok and player.Parent then
+				player:SetAttribute("BestTime", saved)
+			end
+		end)
+	end
+	return isBest
+end
 
 ---------------------------------------------------------------- 環境
 local remote = Instance.new("RemoteEvent")
@@ -70,6 +150,8 @@ local currentAnomaly: any = nil
 local conns: { RBXScriptConnection } = {}
 local busy = false
 local started = false -- タイトル画面の間は false（判定しない）
+local runStart = 0 -- 「はじめる」を押した時刻
+local misses = 0 -- 今回のプレイで間違えた回数
 local armed = false
 local bag: { number } = {}
 
@@ -175,7 +257,9 @@ local function transition(player: Player, choice: "forward" | "back")
 			return
 		end
 		started = false
-		remote:FireClient(player, "clear")
+		local elapsed = os.clock() - runStart
+		local isBest = submitTime(player, elapsed)
+		remote:FireClient(player, "clear", { time = elapsed, misses = misses, isBest = isBest })
 		Sounds.play("clear")
 		task.wait(6)
 		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
@@ -204,6 +288,7 @@ local function transition(player: Player, choice: "forward" | "back")
 		color = Color3.fromRGB(240, 240, 240)
 	else
 		floor = TOP_FLOOR
+		misses += 1
 		local reason = if missed then ("見逃した異変：%s"):format(missed.desc) else "異変はなかった"
 		msg = "最上階に戻された\n" .. reason
 		color = Color3.fromRGB(255, 90, 80)
@@ -253,6 +338,7 @@ end)
 ---------------------------------------------------------------- プレイヤー
 local function onPlayer(player: Player)
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
+	task.spawn(loadBest, player)
 	local function onCharacter(character: Model)
 		character:WaitForChild("HumanoidRootPart")
 		task.wait()
@@ -279,6 +365,8 @@ remote.OnServerEvent:Connect(function(player, action)
 			placeAtSpawn(player.Character)
 		end
 		started = true
+		runStart = os.clock()
+		misses = 0
 		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
 		busy = false
 	end

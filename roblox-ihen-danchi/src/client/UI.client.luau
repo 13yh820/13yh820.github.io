@@ -333,13 +333,12 @@ local function titleCamera(dt: number)
 end
 
 ---------------------------------------------------------------- 記録
-local bestTime: number? = nil
-local runStart = 0
-local misses = 0
-
+-- ベストタイムはサーバーが DataStore から読み込み、属性 "BestTime" に入れてくれる
 local function updateRecord()
-	recordLabel.Text = if bestTime then "ベストタイム  " .. formatTime(bestTime) else ""
+	local best = player:GetAttribute("BestTime")
+	recordLabel.Text = if typeof(best) == "number" then "ベストタイム  " .. formatTime(best) else ""
 end
+player:GetAttributeChangedSignal("BestTime"):Connect(updateRecord)
 
 ---------------------------------------------------------------- 画面の切り替え
 local busy = false
@@ -380,8 +379,6 @@ local function startGame()
 	end
 	inTitle = false
 	floorLabel.Visible = true
-	misses = 0
-	runStart = os.clock()
 	-- サーバーが準備中で受け付けなかったときのために、返事が来るまで送り直す
 	awaitingStart = true
 	task.spawn(function()
@@ -420,9 +417,6 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 	elseif action == "fadeIn" then
 		awaitingStart = false
 		floorLabel.Text = data.floor .. "F"
-		if data.correct == false then
-			misses += 1
-		end
 		if data.msg then
 			showMessage(data.msg, data.color, 3.5)
 		end
@@ -430,16 +424,11 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
 	elseif action == "clear" then
-		local elapsed = os.clock() - runStart
-		local isBest = bestTime == nil or elapsed < (bestTime :: number)
-		if isBest then
-			bestTime = elapsed
-		end
 		fade.BackgroundColor3 = Color3.new(1, 1, 1)
 		tween(fade, 1.5, { BackgroundTransparency = 0 })
 		floorLabel.Visible = false
 		task.delay(1.2, function()
-			local text = ("外に出られた。\nクリアタイム %s　やり直し %d回%s"):format(formatTime(elapsed), misses, if isBest then "\nベスト更新" else "")
+			local text = ("外に出られた。\nクリアタイム %s　やり直し %d回%s"):format(formatTime(data.time), data.misses, if data.isBest then "\nベスト更新" else "")
 			showMessage(text, Color3.fromRGB(20, 20, 20), 4.5)
 		end)
 		task.delay(6.5, showTitle)
