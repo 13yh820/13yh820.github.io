@@ -226,11 +226,16 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 
 	-- タブ: チューン(今の車の強化)/ 車(所有車の乗り換えとショップ)
 	local tabButtons: { [string]: TextButton } = {}
-	for i, tab in { { id = "tune", label = "チューン" }, { id = "cars", label = "車" }, { id = "shop", label = "ショップ" } } do
+	for i, tab in {
+		{ id = "tune", label = "チューン" },
+		{ id = "cars", label = "車" },
+		{ id = "missions", label = "ミッション" },
+		{ id = "shop", label = "ショップ" },
+	} do
 		tabButtons[tab.id] = button(panel, {
 			Name = "Tab_" .. tab.id,
-			Position = UDim2.fromScale(0.05 + (i - 1) * 0.305, 0.025),
-			Size = UDim2.fromScale(0.29, 0.055),
+			Position = UDim2.fromScale(0.05 + (i - 1) * 0.228, 0.025),
+			Size = UDim2.fromScale(0.215, 0.055),
 			BackgroundColor3 = COLORS.row,
 			Text = tab.label,
 		})
@@ -416,7 +421,7 @@ function GarageClient.Close(self: GarageClient)
 		return
 	end
 	self.open = false
-	self.garageButton.Text = "ガレージ"
+	self.garageButton.Text = if self.state and (self.state.missionsClaimable or 0) > 0 then "ガレージ ●" else "ガレージ"
 	self.panel.Visible = false
 	self.dyno.Visible = false
 	if self.camera then
@@ -443,6 +448,13 @@ function GarageClient._setState(self: GarageClient, state: { [string]: any })
 	self.state = state
 	self.coinLabel.Text = formatNumber(state.coins) .. " コイン"
 	self.gemLabel.Text = formatNumber(state.gems) .. " ジェム"
+	-- 受け取れるミッションがあればガレージのボタンに印をつける
+	if not self.open then
+		self.garageButton.Text = if (state.missionsClaimable or 0) > 0 then "ガレージ ●" else "ガレージ"
+	end
+	self.tabButtons.missions.Text = if (state.missionsClaimable or 0) > 0
+		then ("ミッション %d"):format(state.missionsClaimable)
+		else "ミッション"
 	self.blueprintLabel.Text = ("設計図(%s) %d"):format(state.car.class, state.blueprints)
 	-- ログインボーナスなどで車が届いていたら知らせる
 	if state.gifts and #state.gifts > 0 then
@@ -719,6 +731,108 @@ function GarageClient._renderCars(self: GarageClient, state: { [string]: any })
 			b.Activated:Connect(action)
 		end
 	end
+end
+
+-- ===== デイリーミッションと自己ベスト =====
+
+local function formatLap(ms: number): string
+	local seconds = ms / 1000
+	local m = math.floor(seconds / 60)
+	return ("%d:%05.2f"):format(m, seconds - m * 60)
+end
+
+function GarageClient._renderMissions(self: GarageClient, state: { [string]: any })
+	local content = self.content
+	text(content, {
+		Size = UDim2.fromScale(1, 0.05),
+		TextColor3 = COLORS.star,
+		Text = "今日のミッション",
+	})
+	text(content, {
+		Position = UDim2.fromScale(0, 0.055),
+		Size = UDim2.fromScale(1, 0.035),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = "毎日0時(日本時間)に新しいミッションに変わります",
+	})
+	local y = 0.11
+	for _, mission in state.missions or {} do
+		local row = Instance.new("Frame")
+		row.BackgroundColor3 = COLORS.row
+		row.Position = UDim2.fromScale(0, y)
+		row.Size = UDim2.fromScale(1, 0.12)
+		corner(row, 0.15)
+		row.Parent = content
+		text(row, {
+			Position = UDim2.fromScale(0.04, 0.1),
+			Size = UDim2.fromScale(0.62, 0.38),
+			Text = mission.text,
+		})
+		text(row, {
+			Position = UDim2.fromScale(0.04, 0.55),
+			Size = UDim2.fromScale(0.62, 0.3),
+			TextColor3 = COLORS.muted,
+			Font = Enum.Font.GothamMedium,
+			Text = ("%d/%d ・ 報酬 %s コイン + 設計図 %d"):format(mission.progress, mission.target, formatNumber(mission.coins), mission.blueprints),
+		})
+		local _, fill = bar(row, UDim2.fromScale(0.04, 0.9), UDim2.fromScale(0.62, 0.06))
+		fill.Size = UDim2.fromScale(math.clamp(mission.progress / mission.target, 0, 1), 1)
+
+		local label, color, enabled = "進行中", COLORS.disabled, false
+		if mission.claimed then
+			label, color = "受け取り済み", COLORS.disabled
+		elseif mission.done then
+			label, color, enabled = "受け取る", COLORS.good, true
+		end
+		local b = button(row, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(0.97, 0.5),
+			Size = UDim2.fromScale(0.28, 0.6),
+			BackgroundColor3 = color,
+			TextColor3 = if enabled then Color3.fromRGB(20, 30, 25) else Color3.new(1, 1, 1),
+			Text = label,
+			AutoButtonColor = enabled,
+		})
+		if enabled then
+			pulse(b)
+			b.Activated:Connect(function()
+				local after = self:_call({ action = "ClaimMission", index = mission.index })
+				if after then
+					self:_showToast(("+%s コイン・設計図 +%d"):format(formatNumber(mission.coins), mission.blueprints), COLORS.coin, 2)
+				end
+			end)
+		end
+		y += 0.135
+	end
+
+	-- 自己ベスト(コースごと)
+	y += 0.02
+	text(content, {
+		Position = UDim2.fromScale(0, y),
+		Size = UDim2.fromScale(1, 0.05),
+		TextColor3 = COLORS.star,
+		Text = "自己ベストラップ",
+	})
+	y += 0.06
+	local courseNames = { Oval = "ドリフトオーバル", Stadium = "スタジアムループ", Technical = "テクニカルパーク", Grand = "グランドサーキット" }
+	for _, id in { "Oval", "Stadium", "Technical", "Grand" } do
+		local ms = state.bestLaps and state.bestLaps[id]
+		text(content, {
+			Position = UDim2.fromScale(0, y),
+			Size = UDim2.fromScale(1, 0.042),
+			Font = Enum.Font.GothamMedium,
+			TextColor3 = if ms then COLORS.text else COLORS.muted,
+			Text = ("%s  %s"):format(courseNames[id], if ms then formatLap(ms) else "記録なし"),
+		})
+		y += 0.05
+	end
+	text(content, {
+		Position = UDim2.fromScale(0, y + 0.01),
+		Size = UDim2.fromScale(1, 0.035),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = "今週のランキングはスタート地点の看板で見られます(毎週月曜にリセット)",
+	})
 end
 
 -- ===== ショップ(Robux・ジェム) =====
@@ -1019,6 +1133,9 @@ function GarageClient._render(self: GarageClient)
 		return
 	elseif self.tab == "shop" then
 		self:_renderShop(state)
+		return
+	elseif self.tab == "missions" then
+		self:_renderMissions(state)
 		return
 	end
 

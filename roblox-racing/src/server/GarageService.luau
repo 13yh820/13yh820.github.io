@@ -14,6 +14,7 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
 local RaceService = require(script.Parent:WaitForChild("RaceService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
+local MissionService = require(script.Parent:WaitForChild("MissionService"))
 
 local NAME_MAX_LENGTH = 16
 local MIN_CALL_INTERVAL = 0.1
@@ -151,6 +152,9 @@ function GarageService.BuildState(player: Player, data: DataService.PlayerData):
 		shop = buildShop(data),
 		gifts = table.clone(data.pendingGifts),
 		store = MonetizationService.BuildShopState(player, data),
+		missions = MissionService.BuildState(player, data),
+		missionsClaimable = MissionService.ClaimableCount(player, data),
+		bestLaps = table.clone(data.bestLaps),
 		car = {
 			id = carId,
 			name = def.name,
@@ -241,6 +245,7 @@ local function handle(player: Player, request: any): Result
 		data.coins -= cost
 		owned.parts[partId] = level + 1
 		refreshCar(player, data)
+		MissionService.Progress(player, "upgrades", 1)
 		if data.flags.firstUpgrade ~= true then
 			data.flags.firstUpgrade = true
 			logFunnel(player, 6, "FirstUpgrade")
@@ -343,6 +348,14 @@ local function handle(player: Player, request: any): Result
 		end
 	elseif action == "AckGifts" then
 		table.clear(data.pendingGifts)
+	elseif action == "ClaimMission" then
+		if type(request.index) ~= "number" then
+			return { ok = false, error = "不正なミッションです" }
+		end
+		local err = MissionService.Claim(player, data, request.index)
+		if err then
+			return { ok = false, error = err }
+		end
 	elseif action == "BuyGems" then
 		if type(request.item) ~= "string" then
 			return { ok = false, error = "不正な商品です" }

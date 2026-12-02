@@ -54,6 +54,9 @@ export type PlayerData = {
 		vipLastDay: number,
 	},
 	boosts: { doubleCoinsUntil: number },
+	-- デイリーミッション(day は日本時間の日付)
+	missions: { day: number, list: { { id: string, progress: number, claimed: boolean } } },
+	bestLaps: { [string]: number }, -- コースごとの自己ベストのラップ(ミリ秒)
 }
 
 local DataService = {}
@@ -100,6 +103,8 @@ local function defaultData(): PlayerData
 			vipLastDay = 0,
 		},
 		boosts = { doubleCoinsUntil = 0 },
+		missions = { day = 0, list = {} },
+		bestLaps = {},
 	}
 end
 

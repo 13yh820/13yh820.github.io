@@ -19,6 +19,8 @@ local Balance = require(Shared:WaitForChild("Balance"))
 local Courses = require(Shared:WaitForChild("Courses"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
+local MissionService = require(script.Parent:WaitForChild("MissionService"))
+local LeaderboardService = require(script.Parent:WaitForChild("LeaderboardService"))
 local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
@@ -49,6 +51,12 @@ type Race = {
 	playerTracker: Courses.Tracker,
 	ais: { AiRacer },
 	statusTimer: number,
+	stats: CarConfig.Stats,
+	lastLaps: number, -- 前回見たときの完了周回数(ラップの区切りを見つけるため)
+	lapStart: number?,
+	bestLap: number?, -- 秒
+	finishedAt: number?,
+	statsReported: boolean,
 }
 
 local RaceService = {}
@@ -171,10 +179,43 @@ local function finishRace(race: Race, raceTime: number)
 			logFunnel(player, 4, "FirstRaceWon")
 		end
 	end
+	-- デイリーミッション
+	local missionsDone = {}
+	for _, text in MissionService.Progress(player, "races", 1) do
+		table.insert(missionsDone, text)
+	end
+	if position == 1 then
+		for _, text in MissionService.Progress(player, "wins", 1) do
+			table.insert(missionsDone, text)
+		end
+	end
+	if position <= 3 then
+		for _, text in MissionService.Progress(player, "podiums", 1) do
+			table.insert(missionsDone, text)
+		end
+	end
+
+	-- ベストラップ(自己ベストとランキング)
+	local bestLap = race.bestLap
+	local newRecord = false
+	if bestLap then
+		local ms = math.floor(bestLap * 1000)
+		local previous = data.bestLaps[race.course.id]
+		if previous == nil or ms < previous then
+			data.bestLaps[race.course.id] = ms
+			newRecord = previous ~= nil
+		end
+		LeaderboardService.Submit(player, race.course.id, ms)
+	end
+	race.finishedAt = now()
 	DataService.Changed(player)
 
 	remote:FireClient(player, {
 		kind = "Finish",
+		bestLap = bestLap,
+		newRecord = newRecord,
+		courseName = race.course.name,
+		missionsDone = missionsDone,
 		position = position,
 		total = #race.ais + 1,
 		time = raceTime,
@@ -219,16 +260,22 @@ function RaceService.StartRace(player: Player, scripted: boolean)
 		playerTracker = Courses.NewTracker(course),
 		ais = {},
 		statusTimer = 0,
+		stats = {
+			speed = car:GetAttribute("Speed") :: number,
+			accel = car:GetAttribute("Accel") :: number,
+			handling = car:GetAttribute("Handling") :: number,
+			nitro = car:GetAttribute("Nitro") :: number,
+		},
+		lastLaps = -1,
+		lapStart = nil,
+		bestLap = nil,
+		finishedAt = nil,
+		statsReported = false,
 	}
 	races[player] = race
 
 	-- AIはプレイヤーと同じ車の性能。初戦の差は速度の上限だけで作る
-	local stats: CarConfig.Stats = {
-		speed = car:GetAttribute("Speed") :: number,
-		accel = car:GetAttribute("Accel") :: number,
-		handling = car:GetAttribute("Handling") :: number,
-		nitro = car:GetAttribute("Nitro") :: number,
-	}
+	local stats = race.stats
 	for i = 1, 3 do
 		table.insert(race.ais, spawnAi(race, i, i, stats))
 	end
@@ -290,6 +337,21 @@ local function updateRaces(dt: number)
 			ai.driver.speedFactor = rubberBand(race, ai, playerProgress)
 		end
 
+		-- ラップの区切り(スタートラインを越えた瞬間)でラップタイムを測る
+		local completed = race.playerTracker.completedLaps
+		if completed > race.lastLaps then
+			local t = now()
+			if race.lastLaps >= 0 and race.lapStart then
+				local lap = t - race.lapStart
+				local maxSpeed = CarConfig.MaxPlausibleSpeed(race.stats)
+				if LeaderboardService.IsPlausible(race.course, lap, maxSpeed) then
+					race.bestLap = if race.bestLap then math.min(race.bestLap, lap) else lap
+				end
+			end
+			race.lapStart = t
+			race.lastLaps = completed
+		end
+
 		if race.playerTracker.completedLaps >= laps then
 			finishRace(race, now() - race.goTime)
 			continue
@@ -335,6 +397,32 @@ function RaceService.Start()
 				return
 			end
 			RaceService.StartRace(player, false)
+		elseif message.kind == "RaceStats" then
+			-- レース後の走り方の報告(ドリフト秒数・ニトロ回数・パーフェクトスタート)。1レース1回、上限つき
+			local race = races[player]
+			if not race or race.state ~= "finished" or race.statsReported or not race.finishedAt then
+				return
+			end
+			race.statsReported = true
+			local duration = race.finishedAt - race.goTime
+			local drift = if type(message.drift) == "number" then math.clamp(message.drift, 0, duration) else 0
+			local nitro = if type(message.nitro) == "number" then math.clamp(math.floor(message.nitro), 0, 30) else 0
+			local done = {}
+			for _, text in MissionService.Progress(player, "drift", math.floor(drift)) do
+				table.insert(done, text)
+			end
+			for _, text in MissionService.Progress(player, "nitro", nitro) do
+				table.insert(done, text)
+			end
+			if message.perfect == true then
+				for _, text in MissionService.Progress(player, "perfect", 1) do
+					table.insert(done, text)
+				end
+			end
+			DataService.Changed(player)
+			if #done > 0 then
+				remote:FireClient(player, { kind = "Missions", completed = done })
+			end
 		end
 	end)
 

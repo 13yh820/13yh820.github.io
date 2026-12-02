@@ -31,6 +31,11 @@ export type RaceClient = typeof(setmetatable(
 		onPerfectStart: (() -> ())?,
 		onOpenGarage: (() -> ())?,
 		connection: RBXScriptConnection?,
+		-- デイリーミッション用の走りの記録(レースごとにリセット)
+		driftSeconds: number,
+		nitroUses: number,
+		nitroWasOn: boolean,
+		perfectStart: boolean,
 	},
 	RaceClient
 ))
@@ -165,6 +170,10 @@ function RaceClient.new(): RaceClient
 		onPerfectStart = nil,
 		onOpenGarage = nil,
 		connection = nil,
+		driftSeconds = 0,
+		nitroUses = 0,
+		nitroWasOn = false,
+		perfectStart = false,
 	}, RaceClient)
 
 	self.connection = remote.OnClientEvent:Connect(function(message)
@@ -177,6 +186,12 @@ function RaceClient.new(): RaceClient
 			self:_onStatus(message)
 		elseif message.kind == "Finish" then
 			self:_onFinish(message)
+		elseif message.kind == "Missions" and type(message.completed) == "table" then
+			for i, text in message.completed do
+				task.delay(2.5 + (i - 1) * 2.2, function()
+					self:_showHint("ミッション達成!" .. tostring(text), 2)
+				end)
+			end
 		end
 	end)
 	return self
@@ -185,6 +200,10 @@ end
 function RaceClient._onCountdown(self: RaceClient, message: any)
 	self.goTime = message.goTime
 	self.scripted = message.scripted == true
+	self.driftSeconds = 0
+	self.nitroUses = 0
+	self.nitroWasOn = false
+	self.perfectStart = false
 	self.throttlePressedAt = nil
 	self.lastCountdownText = ""
 	self.result.Visible = false
@@ -251,6 +270,13 @@ end
 
 function RaceClient._onFinish(self: RaceClient, message: any)
 	self.goTime = nil
+	-- 走りの記録をサーバーに報告(デイリーミッションの進行に使う)
+	self.remote:FireServer({
+		kind = "RaceStats",
+		drift = self.driftSeconds,
+		nitro = self.nitroUses,
+		perfect = self.perfectStart,
+	})
 	self:_hideHint()
 	self.countdownLabel.Text = if message.position == 1 then "WIN!" else "FINISH"
 	self.countdownLabel.TextColor3 = if message.position == 1 then Color3.fromRGB(255, 210, 60) else Color3.new(1, 1, 1)
@@ -301,6 +327,26 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 			Font = Enum.Font.GothamBold,
 			TextColor3 = Color3.fromRGB(120, 230, 160),
 			Text = table.concat(extras, "  "),
+		})
+	end
+
+	-- ベストラップとミッション達成
+	if type(message.bestLap) == "number" then
+		label(result, {
+			Position = UDim2.fromScale(0.05, 0.615),
+			Size = UDim2.fromScale(0.9, 0.06),
+			Font = Enum.Font.GothamBold,
+			TextColor3 = if message.newRecord then Color3.fromRGB(255, 210, 60) else Color3.fromRGB(170, 200, 255),
+			Text = ("ベストラップ %s%s"):format(formatTime(message.bestLap), if message.newRecord then "  自己ベスト更新!" else ""),
+		})
+	end
+	if type(message.missionsDone) == "table" and #message.missionsDone > 0 then
+		label(result, {
+			Position = UDim2.fromScale(0.05, 0.68),
+			Size = UDim2.fromScale(0.9, 0.05),
+			Font = Enum.Font.GothamMedium,
+			TextColor3 = Color3.fromRGB(120, 230, 160),
+			Text = "ミッション達成:" .. table.concat(message.missionsDone, " / "),
 		})
 	end
 
@@ -392,6 +438,7 @@ function RaceClient.Update(self: RaceClient, dt: number, input: any, telemetry: 
 			self.countdownLabel.Text = "GO!"
 			local pressedAt = self.throttlePressedAt
 			if input.throttle > 0.5 and pressedAt and goTime - pressedAt <= PERFECT_WINDOW then
+				self.perfectStart = true
 				if self.onPerfectStart then
 					self.onPerfectStart()
 				end
@@ -403,6 +450,17 @@ function RaceClient.Update(self: RaceClient, dt: number, input: any, telemetry: 
 			end)
 		elseif self.scripted then
 			self:_updateHints(dt, remaining, input, telemetry)
+		end
+		-- 走りの記録(GO の後だけ)
+		if remaining <= 0 then
+			if telemetry.drifting then
+				self.driftSeconds += dt
+			end
+			local nitroOn = input.nitro and telemetry.boosting
+			if nitroOn and not self.nitroWasOn then
+				self.nitroUses += 1
+			end
+			self.nitroWasOn = nitroOn
 		end
 	end
 end
