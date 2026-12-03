@@ -36,6 +36,11 @@ export type RaceClient = typeof(setmetatable(
 		nitroUses: number,
 		nitroWasOn: boolean,
 		perfectStart: boolean,
+		-- レースの種類の選択とマッチング
+		menu: Frame,
+		queuePanel: Frame,
+		queueLabel: TextLabel,
+		lastMode: string,
 	},
 	RaceClient
 ))
@@ -149,6 +154,48 @@ function RaceClient.new(): RaceClient
 	ratio.AspectRatio = 1.3
 	ratio.Parent = result
 
+	-- レースの種類を選ぶメニュー(ソロ / マルチ)
+	local menu = Instance.new("Frame")
+	menu.Name = "RaceMenu"
+	menu.AnchorPoint = Vector2.new(0.5, 0.5)
+	menu.Position = UDim2.fromScale(0.5, 0.5)
+	menu.Size = UDim2.fromScale(0.42, 0.36)
+	menu.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
+	menu.Visible = false
+	menu.Parent = gui
+	local menuCorner = Instance.new("UICorner")
+	menuCorner.CornerRadius = UDim.new(0.06, 0)
+	menuCorner.Parent = menu
+	local menuRatio = Instance.new("UIAspectRatioConstraint")
+	menuRatio.AspectRatio = 1.6
+	menuRatio.Parent = menu
+	label(menu, {
+		Position = UDim2.fromScale(0.05, 0.06),
+		Size = UDim2.fromScale(0.9, 0.16),
+		Text = "レースに出る",
+	})
+
+	-- マッチング中の表示(画面上部)
+	local queuePanel = Instance.new("Frame")
+	queuePanel.Name = "Queue"
+	queuePanel.AnchorPoint = Vector2.new(0.5, 0)
+	queuePanel.Position = UDim2.fromScale(0.5, 0.1)
+	queuePanel.Size = UDim2.fromScale(0.5, 0.07)
+	queuePanel.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
+	queuePanel.BackgroundTransparency = 0.15
+	queuePanel.Visible = false
+	queuePanel.Parent = gui
+	local queueCorner = Instance.new("UICorner")
+	queueCorner.CornerRadius = UDim.new(0.3, 0)
+	queueCorner.Parent = queuePanel
+	local queueLabel = label(queuePanel, {
+		Position = UDim2.fromScale(0.04, 0.15),
+		Size = UDim2.fromScale(0.68, 0.7),
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "",
+	})
+
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	local self = setmetatable({
@@ -174,8 +221,13 @@ function RaceClient.new(): RaceClient
 		nitroUses = 0,
 		nitroWasOn = false,
 		perfectStart = false,
+		menu = menu,
+		queuePanel = queuePanel,
+		queueLabel = queueLabel,
+		lastMode = "solo",
 	}, RaceClient)
 
+	self:_buildMenuButtons()
 	self.connection = remote.OnClientEvent:Connect(function(message)
 		if typeof(message) ~= "table" then
 			return
@@ -186,6 +238,14 @@ function RaceClient.new(): RaceClient
 			self:_onStatus(message)
 		elseif message.kind == "Finish" then
 			self:_onFinish(message)
+		elseif message.kind == "Queue" then
+			self.menu.Visible = false
+			self.queuePanel.Visible = true
+			self.queueLabel.Text = if message.alone
+				then ("%s ・ ほかのプレイヤーを待っています(あと%d秒でAIと出発)"):format(message.courseName, message.startsIn)
+				else ("%s ・ マッチング中 %d/%d人 ・ あと%d秒"):format(message.courseName, message.count, message.max, message.startsIn)
+		elseif message.kind == "QueueLeft" then
+			self.queuePanel.Visible = false
 		elseif message.kind == "Missions" and type(message.completed) == "table" then
 			for i, text in message.completed do
 				task.delay(2.5 + (i - 1) * 2.2, function()
@@ -199,6 +259,11 @@ end
 
 function RaceClient._onCountdown(self: RaceClient, message: any)
 	self.goTime = message.goTime
+	self.menu.Visible = false
+	self.queuePanel.Visible = false
+	if message.mode == "multi" or message.mode == "solo" then
+		self.lastMode = message.mode
+	end
 	self.scripted = message.scripted == true
 	self.driftSeconds = 0
 	self.nitroUses = 0
@@ -211,7 +276,10 @@ function RaceClient._onCountdown(self: RaceClient, message: any)
 	self.lapLabel.Text = ("LAP 1/%d"):format(message.laps)
 	self.timeLabel.Text = formatTime(0)
 	if not self.scripted and type(message.courseName) == "string" then
-		self:_showHint(("%s  %d周"):format(message.courseName, message.laps), 3)
+		local players = if message.mode == "multi" and (message.humans or 1) > 1
+			then ("  プレイヤー%d人"):format(message.humans)
+			else ""
+		self:_showHint(("%s  %d周%s"):format(message.courseName, message.laps, players), 3)
 	end
 	if self.scripted then
 		-- スマホは自動アクセルなので「BRAKE を離す」でスタートを切る
@@ -350,11 +418,17 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 		})
 	end
 
-	local rematch = resultButton(result, "もう一度走る", UDim2.fromScale(0.27, 0.8), Color3.fromRGB(40, 120, 230))
+	local rematchMode = if message.mode == "multi" then "multi" else "solo"
+	local rematch = resultButton(
+		result,
+		if rematchMode == "multi" then "もう一度(マルチ)" else "もう一度走る",
+		UDim2.fromScale(0.27, 0.8),
+		Color3.fromRGB(40, 120, 230)
+	)
 	local garage = resultButton(result, "ガレージへ", UDim2.fromScale(0.73, 0.8), Color3.fromRGB(240, 120, 30))
 	rematch.Activated:Connect(function()
 		result.Visible = false
-		self.remote:FireServer({ kind = "Rematch" })
+		self.remote:FireServer({ kind = "Queue", mode = rematchMode })
 	end)
 	-- 初戦の後はガレージへ進むのが次の一歩なので目立たせる
 	if message.firstRace then
@@ -396,12 +470,73 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 end
 
 -- 通常のレース(AI 3台)に出る
+-- 「レース」ボタン: ソロかマルチかを選ぶメニューを出す
 function RaceClient.RequestRace(self: RaceClient)
 	if self.goTime ~= nil then
 		return
 	end
 	self.result.Visible = false
-	self.remote:FireServer({ kind = "Rematch" })
+	self.menu.Visible = not self.menu.Visible
+end
+
+function RaceClient._buildMenuButtons(self: RaceClient)
+	local options = {
+		{ mode = "solo", text = "ソロ(AIと)", color = Color3.fromRGB(40, 120, 230), y = 0.3 },
+		{ mode = "multi", text = "マルチ(みんなと)", color = Color3.fromRGB(240, 120, 30), y = 0.53 },
+	}
+	for _, option in options do
+		local b = Instance.new("TextButton")
+		b.Text = option.text
+		b.Font = Enum.Font.GothamBold
+		b.TextScaled = true
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.BackgroundColor3 = option.color
+		b.Position = UDim2.fromScale(0.1, option.y)
+		b.Size = UDim2.fromScale(0.8, 0.18)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0.25, 0)
+		c.Parent = b
+		local padding = Instance.new("UIPadding")
+		padding.PaddingTop = UDim.new(0.2, 0)
+		padding.PaddingBottom = UDim.new(0.2, 0)
+		padding.Parent = b
+		b.Parent = self.menu
+		b.Activated:Connect(function()
+			self.menu.Visible = false
+			self.remote:FireServer({ kind = "Queue", mode = option.mode })
+		end)
+	end
+	local close = Instance.new("TextButton")
+	close.Text = "閉じる"
+	close.Font = Enum.Font.GothamMedium
+	close.TextScaled = true
+	close.TextColor3 = Color3.fromRGB(180, 185, 200)
+	close.BackgroundTransparency = 1
+	close.Position = UDim2.fromScale(0.3, 0.8)
+	close.Size = UDim2.fromScale(0.4, 0.12)
+	close.Parent = self.menu
+	close.Activated:Connect(function()
+		self.menu.Visible = false
+	end)
+
+	-- マッチングをやめるボタン
+	local cancel = Instance.new("TextButton")
+	cancel.Text = "やめる"
+	cancel.Font = Enum.Font.GothamBold
+	cancel.TextScaled = true
+	cancel.TextColor3 = Color3.new(1, 1, 1)
+	cancel.BackgroundColor3 = Color3.fromRGB(80, 84, 100)
+	cancel.AnchorPoint = Vector2.new(1, 0.5)
+	cancel.Position = UDim2.fromScale(0.97, 0.5)
+	cancel.Size = UDim2.fromScale(0.2, 0.7)
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0.3, 0)
+	cc.Parent = cancel
+	cancel.Parent = self.queuePanel
+	cancel.Activated:Connect(function()
+		self.queuePanel.Visible = false
+		self.remote:FireServer({ kind = "LeaveQueue" })
+	end)
 end
 
 -- カウントダウンからゴールまで
