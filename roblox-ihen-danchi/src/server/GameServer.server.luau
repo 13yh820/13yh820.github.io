@@ -19,6 +19,7 @@ local Anomalies = require(script.Parent.Anomalies)
 local Sounds = require(script.Parent.Sounds)
 local PlayerData = require(script.Parent.PlayerData)
 local Shop = require(script.Parent.Shop)
+local Achievements = require(script.Parent.Achievements)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -304,6 +305,21 @@ local function findAnomaly(id: string)
 	return nil
 end
 
+-- その人が出会える異変の数（音のIDがない異変や、点滅を減らす設定で出ない異変を除く）
+local function findableCount(player: Player): number
+	local n = 0
+	for _, a in ipairs(Anomalies.list) do
+		local available = not a.enabled or a.enabled()
+		if a.flashing and player:GetAttribute("ReduceFlash") == true then
+			available = false
+		end
+		if available then
+			n += 1
+		end
+	end
+	return n
+end
+
 -- forced: 異変のIDを渡すとその異変を必ず出す / false なら異変なし / nil ならいつもの抽選
 local function buildFloor(forced: (string | boolean)?)
 	clearConns()
@@ -396,6 +412,21 @@ local function transition(player: Player, choice: "forward" | "back")
 		end
 		remote:FireClient(player, "clear", { time = elapsed, misses = misses, isBest = isBest, assisted = assisted })
 		Sounds.play("clear")
+		-- 実績
+		local clears = Achievements.addStat(player, "clears")
+		Achievements.award(player, "clear")
+		if clears >= 3 then
+			Achievements.award(player, "clear_3")
+		end
+		if clears >= 10 then
+			Achievements.award(player, "clear_10")
+		end
+		if misses == 0 then
+			Achievements.award(player, "clear_nomiss")
+		end
+		if not assisted and elapsed <= 300 then
+			Achievements.award(player, "clear_fast")
+		end
 		task.wait(6)
 		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
 		floor = TOP_FLOOR
@@ -418,10 +449,20 @@ local function transition(player: Player, choice: "forward" | "back")
 
 	local msg, color
 	local data = PlayerData.get(player)
+	local awards = {} -- 暗転が明けてから解除する実績
 	if correct then
 		floor -= 1
 		msg = floor .. "階"
 		color = Color3.fromRGB(240, 240, 240)
+		if floor <= 5 then
+			table.insert(awards, "floor5")
+		end
+		if missed then
+			table.insert(awards, "first_find")
+			if missed.id == "shadow_figure" then
+				table.insert(awards, "shadow_found")
+			end
+		end
 		-- 引き返して見つけた異変を図鑑に記録
 		if missed and data and not data.found[missed.id] then
 			data.found[missed.id] = true
@@ -435,6 +476,9 @@ local function transition(player: Player, choice: "forward" | "back")
 		end
 	else
 		misses += 1
+		if choice == "back" and not hadAnomaly then
+			table.insert(awards, "overthink")
+		end
 		local reason = if missed then ("見逃した異変：%s"):format(missed.desc) else "異変はなかった"
 		if data and data.charms > 0 and player:GetAttribute("CharmEnabled") ~= false then
 			-- お守りが身代わりになる：同じ階のまま
@@ -444,10 +488,14 @@ local function transition(player: Player, choice: "forward" | "back")
 			PlayerData.publish(player)
 			msg = ("お守りが身代わりになった（残り %d）\n"):format(data.charms) .. reason
 			color = Color3.fromRGB(240, 200, 90)
+			table.insert(awards, "charm_used")
 		else
 			floor = TOP_FLOOR
 			msg = "最上階に戻された\n" .. reason
 			color = Color3.fromRGB(255, 90, 80)
+			if Achievements.addStat(player, "wrongs") >= 10 then
+				table.insert(awards, "wrong_10")
+			end
 		end
 	end
 
@@ -457,6 +505,12 @@ local function transition(player: Player, choice: "forward" | "back")
 	end
 	remote:FireClient(player, "fadeIn", { floor = floor, msg = msg, color = color, correct = correct })
 	Sounds.play(if correct then "correct" else "wrong")
+	task.delay(1.5, function()
+		for _, id in ipairs(awards) do
+			Achievements.award(player, id)
+		end
+		Achievements.checkFound(player, findableCount(player))
+	end)
 	task.wait(0.5)
 	busy = false
 end
@@ -516,6 +570,7 @@ local function finishTutorial(player: Player)
 	local data = PlayerData.get(player)
 	if data then
 		data.tutorialDone = true
+		Achievements.award(player, "first_step")
 		PlayerData.markDirty(player)
 	end
 	player:SetAttribute("TutorialDone", true)
@@ -578,6 +633,7 @@ RunService.Heartbeat:Connect(function()
 
 	if p.Y < -30 then
 		-- 手すりの隙間などから落ちた：同じ階のスタートに戻す
+		Achievements.award(player, "fell")
 		if player.Character then
 			placeAtSpawn(player.Character)
 		end
@@ -601,6 +657,7 @@ end)
 
 ---------------------------------------------------------------- ショップ・図鑑
 Shop.init(remote)
+Achievements.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
@@ -613,7 +670,12 @@ end
 local function onPlayer(player: Player)
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
 	task.spawn(loadBest, player)
-	task.spawn(PlayerData.load, player)
+	task.spawn(function()
+		PlayerData.load(player)
+		-- 以前のデータから条件を満たしている実績があれば解除する
+		Achievements.checkFound(player, findableCount(player))
+		Achievements.syncBadges(player)
+	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
 		character:WaitForChild("HumanoidRootPart")

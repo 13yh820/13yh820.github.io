@@ -228,7 +228,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.062)
+	b.Size = UDim2.fromScale(0.75, 0.054)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -264,12 +264,13 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	return b
 end
 
-local startButton = makeButton("Start", "はじめる", 0.50)
-local howButton = makeButton("HowTo", "あそびかた", 0.575)
-local rankButton = makeButton("Ranking", "ランキング", 0.65)
-local shopButton = makeButton("Shop", "ショップ", 0.725)
-local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.80)
-local settingsButton = makeButton("Settings", "設定", 0.875)
+local startButton = makeButton("Start", "はじめる", 0.495)
+local howButton = makeButton("HowTo", "あそびかた", 0.558)
+local rankButton = makeButton("Ranking", "ランキング", 0.621)
+local shopButton = makeButton("Shop", "ショップ", 0.684)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.747)
+local achButton = makeButton("Achievements", "実績", 0.81)
+local settingsButton = makeButton("Settings", "設定", 0.873)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
@@ -782,6 +783,155 @@ player.AttributeChanged:Connect(function(name)
 	end
 end)
 updateBook()
+
+---------------------------------------------------------------- 実績
+local achList = decodeAttr(remote, "AchievementList", {})
+local achPanel = newPanel("AchievementsPanel", "実績")
+local achCount = label(achPanel, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.07),
+	Size = UDim2.fromScale(0.3, 0.07),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	ZIndex = 6,
+})
+
+local achScroll = Instance.new("ScrollingFrame")
+achScroll.Name = "List"
+achScroll.BackgroundTransparency = 1
+achScroll.BorderSizePixel = 0
+achScroll.Position = UDim2.fromScale(0.07, 0.17)
+achScroll.Size = UDim2.fromScale(0.86, 0.62)
+achScroll.ScrollBarThickness = 6
+achScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+achScroll.CanvasSize = UDim2.new()
+achScroll.ZIndex = 6
+achScroll.Parent = achPanel
+local achLayout = Instance.new("UIListLayout")
+achLayout.SortOrder = Enum.SortOrder.LayoutOrder
+achLayout.Padding = UDim.new(0, 6)
+achLayout.Parent = achScroll
+
+local achEntries = {}
+for i, a in ipairs(achList) do
+	local row = Instance.new("Frame")
+	row.LayoutOrder = i
+	row.Size = UDim2.new(1, -10, 0, 44)
+	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BorderSizePixel = 0
+	row.ZIndex = 7
+	row.Parent = achScroll
+	local mark = label(row, {
+		Position = UDim2.new(0, 6, 0, 6),
+		Size = UDim2.new(0, 32, 0, 32),
+		ZIndex = 8,
+	})
+	local name = label(row, {
+		Position = UDim2.new(0, 46, 0, 3),
+		Size = UDim2.new(1, -52, 0, 20),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 8,
+	})
+	local desc = label(row, {
+		Position = UDim2.new(0, 46, 0, 24),
+		Size = UDim2.new(1, -52, 0, 16),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 8,
+	})
+	achEntries[a.id] = { def = a, mark = mark, name = name, desc = desc, row = row }
+end
+
+local function updateAchievements()
+	local got = decodeAttr(player, "Achievements", {})
+	local count = 0
+	for _, a in ipairs(achList) do
+		local e = achEntries[a.id]
+		local unlocked = got[a.id] ~= nil
+		if unlocked then
+			count += 1
+		end
+		local secret = a.hidden and not unlocked
+		e.mark.Text = if unlocked then "★" else "・"
+		e.mark.TextColor3 = if unlocked then Color3.fromRGB(240, 200, 90) else DIM
+		e.name.Text = if secret then "？？？" else a.name
+		e.name.TextColor3 = if unlocked then WHITE else DIM
+		e.desc.Text = if secret then "隠し実績" else a.desc
+		e.desc.TextColor3 = DIM
+		e.row.BackgroundColor3 = if unlocked then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
+	end
+	achCount.Text = ("解除 %d / %d"):format(count, #achList)
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Achievements" then
+		updateAchievements()
+	end
+end)
+updateAchievements()
+
+-- 解除したときの通知（画面右上。続けて解除したら順番に出す）
+local toastGui = Instance.new("ScreenGui")
+toastGui.Name = "IhenDanchiToast"
+toastGui.ResetOnSpawn = false
+toastGui.DisplayOrder = 40 -- 暗転や設定画面より上
+toastGui.Parent = player.PlayerGui
+
+local toast = Instance.new("Frame")
+toast.Name = "Toast"
+toast.AnchorPoint = Vector2.new(1, 0)
+toast.Position = UDim2.new(1, 340, 0, 16)
+toast.Size = UDim2.new(0, 300, 0, 64)
+toast.BackgroundColor3 = Color3.fromRGB(22, 20, 16)
+toast.BackgroundTransparency = 0.1
+toast.BorderSizePixel = 0
+toast.Parent = toastGui
+local toastStroke = Instance.new("UIStroke")
+toastStroke.Color = Color3.fromRGB(240, 200, 90)
+toastStroke.Thickness = 1.5
+toastStroke.Parent = toast
+label(toast, {
+	Position = UDim2.new(0, 12, 0, 6),
+	Size = UDim2.new(1, -24, 0, 16),
+	Font = Enum.Font.Gotham,
+	Text = "★ 実績解除",
+	TextColor3 = Color3.fromRGB(240, 200, 90),
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+local toastName = label(toast, {
+	Position = UDim2.new(0, 12, 0, 24),
+	Size = UDim2.new(1, -24, 0, 20),
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+local toastDesc = label(toast, {
+	Position = UDim2.new(0, 12, 0, 45),
+	Size = UDim2.new(1, -24, 0, 14),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+local toastQueue = {}
+local toastRunning = false
+local function showToast(info)
+	table.insert(toastQueue, info)
+	if toastRunning then
+		return
+	end
+	toastRunning = true
+	task.spawn(function()
+		while #toastQueue > 0 do
+			local item = table.remove(toastQueue, 1)
+			toastName.Text = item.name or ""
+			toastDesc.Text = item.desc or ""
+			tween(toast, 0.35, { Position = UDim2.new(1, -16, 0, 16) })
+			task.wait(3.5)
+			tween(toast, 0.35, { Position = UDim2.new(1, 340, 0, 16) })
+			task.wait(0.45)
+		end
+		toastRunning = false
+	end)
+end
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
@@ -1304,6 +1454,9 @@ end)
 bookButton.Activated:Connect(function()
 	openPanel(bookPanel)
 end)
+achButton.Activated:Connect(function()
+	openPanel(achPanel)
+end)
 closeButton.Activated:Connect(function()
 	howPanel.Visible = false
 end)
@@ -1348,6 +1501,8 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		task.delay(0.6, function()
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
+	elseif action == "achievement" then
+		showToast(data)
 	elseif action == "tutorial" then
 		showHint(data)
 	elseif action == "tutorialDone" then

@@ -3,10 +3,12 @@
 -- 入室時に読み込み、変化があれば30秒ごと／退室時／サーバー終了時に保存する。
 --
 -- 保存形式（DataStore "IhenDanchi_Player_v1"、キー "player_<UserId>"）:
---   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... }, tutorialDone = true }
+--   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... }, tutorialDone = true,
+--     settings = { ... }, achievements = { first_step = 解除した時刻, ... }, stats = { clears = 3, ... } }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
+--   / "Achievements"（解除した実績 { id = 時刻 } のJSON）
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
@@ -84,6 +86,7 @@ function PlayerData.publish(player: Player)
 	player:SetAttribute("TutorialDone", data.tutorialDone == true)
 	player:SetAttribute("Settings", HttpService:JSONEncode(data.settings))
 	player:SetAttribute("ReduceFlash", data.settings.reduceFlash == true)
+	player:SetAttribute("Achievements", HttpService:JSONEncode(data.achievements))
 	local found = {}
 	for id in pairs(data.found) do
 		table.insert(found, id)
@@ -92,7 +95,8 @@ function PlayerData.publish(player: Player)
 end
 
 function PlayerData.load(player: Player)
-	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {}, loaded = true }
+	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
+		achievements = {}, stats = {}, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -104,6 +108,8 @@ function PlayerData.load(player: Player)
 				data.receipts = if type(saved.receipts) == "table" then saved.receipts else {}
 				data.tutorialDone = saved.tutorialDone == true
 				data.settings = PlayerData.cleanSettings(saved.settings)
+				data.achievements = if type(saved.achievements) == "table" then saved.achievements else {}
+				data.stats = if type(saved.stats) == "table" then saved.stats else {}
 			end
 		else
 			-- 読み込めなかったときは保存もしない（保存済みのデータを空で上書きしないため）
@@ -135,6 +141,8 @@ function PlayerData.save(player: Player): boolean
 		receipts = data.receipts,
 		tutorialDone = data.tutorialDone,
 		settings = data.settings,
+		achievements = data.achievements,
+		stats = data.stats,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()

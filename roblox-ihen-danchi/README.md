@@ -21,7 +21,8 @@ roblox-ihen-danchi/
    │  ├─ Anomalies.luau          … ModuleScript：異変の一覧（30種類）
    │  ├─ Sounds.luau             … ModuleScript：効果音のID設定と再生
    │  ├─ Shop.luau               … ModuleScript：ゲームパス・お守りの設定と購入処理
-   │  └─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変の保存
+   │  ├─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変・実績の保存
+   │  └─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -42,10 +43,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `Sounds`（`Sounds.luau`）
    - **ModuleScript** … 名前 `Shop`（`Shop.luau`）
    - **ModuleScript** … 名前 `PlayerData`（`PlayerData.luau`）
+   - **ModuleScript** … 名前 `Achievements`（`Achievements.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -201,6 +203,33 @@ DataStore を使うには、次の2つが必要です。
 - 価格はショップを開いたときに Roblox から読み込んで表示します（`Shop.luau` に価格を書く必要はありません）
 - Studio でのテスト購入は、実際の Robux は減りません
 - お守りの効果数を変えたいときは `Shop.luau` の `charms` を変えます
+
+## 実績
+タイトル画面の「実績」から一覧を見られます。解除すると画面右上に通知が出ます。解除した実績は `IhenDanchi_Player_v1` に一緒に保存されます。
+
+| 実績 | 条件 |
+|---|---|
+| はじめの一歩 | チュートリアルを終える |
+| 見つけた | 異変に気づいて引き返す |
+| 折り返し地点 | 5階までたどり着く |
+| 外の空気 | 1階の出口から外に出る |
+| 完璧な観察眼 | 一度も間違えずにクリアする |
+| 急ぎ足 | 5分以内にクリアする（お守りなし） |
+| 常連 / 住人 | 3回 / 10回クリアする |
+| 異変ハンター / 異変博士 | 異変を10種類 / すべて見つける |
+| 迷い人 | 通算10回、最上階に戻される |
+| 身代わり | お守りに助けられる |
+| 隠し実績 ×3 | 解除するまで「？？？」と表示される |
+
+「異変博士」の「すべて」は、その人が出会える異変の数です（音のIDが未設定の異変や、「点滅を減らす」設定で出ない異変は数えません）。
+
+### Roblox のバッジと連動させる（任意）
+1. Creator Dashboard → 作ったゲーム → **Engagement → Badges** でバッジを作る（実績ごとに1つ）
+2. バッジのIDを `Achievements.luau` の `badgeId = 0` に貼り付ける
+3. 0 のままの実績はゲーム内の実績だけになり、バッジは渡しません
+
+あとからバッジIDを設定しても、すでに実績を解除している人には次に入ったときにバッジが渡されます。
+実績を増やすときは `Achievements.LIST` に1行足して、`GameServer.server.luau` で `Achievements.award(player, "id")` を呼びます。
 
 ## アイコンとサムネイル
 
