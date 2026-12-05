@@ -27,6 +27,7 @@ Achievements.LIST = {
 	{ id = "found_all", badgeId = 0, name = "異変博士", desc = "すべての異変を見つける" },
 	{ id = "wrong_10", badgeId = 0, name = "迷い人", desc = "通算10回、最上階に戻される" },
 	{ id = "charm_used", badgeId = 0, name = "身代わり", desc = "お守りに助けられる" },
+	{ id = "invite_1", badgeId = 0, name = "ご近所さん", desc = "招待したフレンドが遊びに来る" },
 	{ id = "login_7", badgeId = 0, name = "皆勤賞", desc = "7日連続でログインする" },
 	{ id = "daily_7", badgeId = 0, name = "見回り当番", desc = "デイリーミッションを7日分達成する" },
 	{ id = "shadow_found", badgeId = 0, name = "目が合った", desc = "黒い人影に気づいて引き返す", hidden = true },

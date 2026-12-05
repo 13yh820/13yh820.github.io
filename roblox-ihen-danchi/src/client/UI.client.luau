@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local HttpService = game:GetService("HttpService")
+local SocialService = game:GetService("SocialService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
@@ -1187,6 +1188,100 @@ updateLogin()
 loginClaim.Activated:Connect(function()
 	loginClaim.Visible = false
 	remote:FireServer("claimLogin")
+end)
+
+---------------------------------------------------------------- フレンド招待
+local inviteOpen = smallButton(titleRoot, {
+	Name = "InviteButton",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -24, 0, 20),
+	Size = UDim2.new(0, 190, 0, 40),
+	Text = "フレンドを招待",
+	BackgroundColor3 = Color3.fromRGB(40, 40, 46),
+	ZIndex = 3,
+})
+local inviteStroke = Instance.new("UIStroke")
+inviteStroke.Color = GOLD
+inviteStroke.Thickness = 1
+inviteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+inviteStroke.Parent = inviteOpen
+
+local invitePanel = newPanel("InvitePanel", "フレンド招待ボーナス")
+local inviteInfo = label(invitePanel, {
+	Position = UDim2.fromScale(0.07, 0.18),
+	Size = UDim2.fromScale(0.86, 0.3),
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ZIndex = 6,
+})
+local inviteCount = label(invitePanel, {
+	Position = UDim2.fromScale(0.07, 0.52),
+	Size = UDim2.fromScale(0.86, 0.07),
+	Text = "",
+	TextColor3 = GOLD,
+	ZIndex = 6,
+})
+local inviteStatus = label(invitePanel, {
+	Position = UDim2.fromScale(0.07, 0.61),
+	Size = UDim2.fromScale(0.86, 0.05),
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextColor3 = DIM,
+	ZIndex = 6,
+})
+local inviteSend = smallButton(invitePanel, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.7),
+	Size = UDim2.fromScale(0.4, 0.1),
+	Text = "フレンドを招待する",
+	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+})
+
+local function updateInvite()
+	local info = decodeAttr(player, "Invite", { count = 0, max = 5, reward = 1, welcome = 1 })
+	inviteInfo.Text = ("招待したフレンドが、はじめてこのゲームに来てくれると\n"
+		.. "・あなたに お守り×%d（%d人まで）\n"
+		.. "・来てくれたフレンドに お守り×%d\n"
+		.. "招待の通知から入ってもらったときだけ数えます。"):format(info.reward, info.max, info.welcome)
+	inviteCount.Text = ("来てくれたフレンド %d / %d 人"):format(math.min(info.count, info.max), info.max)
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Invite" then
+		updateInvite()
+	end
+end)
+updateInvite()
+
+inviteOpen.Activated:Connect(function()
+	inviteStatus.Text = ""
+	openPanel(invitePanel)
+end)
+
+local inviting = false
+inviteSend.Activated:Connect(function()
+	if inviting then
+		return
+	end
+	inviting = true
+	local okCheck, canInvite = pcall(function()
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	if not okCheck or not canInvite then
+		inviteStatus.Text = "いまは招待を送れません（アカウントの設定を確かめてください）"
+		inviting = false
+		return
+	end
+	local okPrompt = pcall(function()
+		local options = Instance.new("ExperienceInviteOptions")
+		options.PromptMessage = "いっしょに異変を探そう"
+		-- 招待した人がわかるように、自分の UserId を付けておく
+		options.LaunchData = HttpService:JSONEncode({ ref = player.UserId })
+		SocialService:PromptGameInvite(player, options)
+	end)
+	inviteStatus.Text = if okPrompt then "" else "招待画面を開けませんでした"
+	inviting = false
 end)
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）

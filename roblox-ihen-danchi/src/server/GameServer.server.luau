@@ -22,6 +22,7 @@ local Shop = require(script.Parent.Shop)
 local Achievements = require(script.Parent.Achievements)
 local DailyMissions = require(script.Parent.DailyMissions)
 local LoginBonus = require(script.Parent.LoginBonus)
+local FriendInvite = require(script.Parent.FriendInvite)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -676,6 +677,7 @@ Shop.init(remote)
 Achievements.init(remote)
 DailyMissions.init(remote)
 LoginBonus.init(remote)
+FriendInvite.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
@@ -695,6 +697,7 @@ local function onPlayer(player: Player)
 		Achievements.syncBadges(player)
 		DailyMissions.publish(player)
 		LoginBonus.publish(player)
+		FriendInvite.onLoaded(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)

@@ -24,7 +24,8 @@ roblox-ihen-danchi/
    │  ├─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変・実績の保存
    │  ├─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
    │  ├─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
-   │  └─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
+   │  ├─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
+   │  └─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -48,10 +49,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `Achievements`（`Achievements.luau`）
    - **ModuleScript** … 名前 `DailyMissions`（`DailyMissions.luau`）
    - **ModuleScript** … 名前 `LoginBonus`（`LoginBonus.luau`）
+   - **ModuleScript** … 名前 `FriendInvite`（`FriendInvite.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -223,6 +225,7 @@ DataStore を使うには、次の2つが必要です。
 | 異変ハンター / 異変博士 | 異変を10種類 / すべて見つける |
 | 迷い人 | 通算10回、最上階に戻される |
 | 身代わり | お守りに助けられる |
+| ご近所さん | 招待したフレンドが遊びに来る |
 | 皆勤賞 | 7日連続でログインする |
 | 見回り当番 | デイリーミッションを7日分達成する |
 | 隠し実績 ×3 | 解除するまで「？？？」と表示される |
@@ -267,6 +270,25 @@ DataStore を使うには、次の2つが必要です。
 | ごほうび | スタンプ | スタンプ | お守り×1 | スタンプ | お守り×1 | スタンプ | お守り×2 |
 
 ごほうびは `LoginBonus.luau` の `REWARDS`（1〜7日目のお守りの数）で変えられます。
+
+## フレンド招待ボーナス
+タイトル画面右上の「フレンドを招待」から、Roblox の招待画面を開けます。
+
+| だれに | ごほうび |
+|---|---|
+| 招待した人 | お守り×1（来てくれたフレンド1人につき、5人まで） |
+| 招待されて来た人 | お守り×1（1回だけ） |
+
+成立する条件（ズルを防ぐため）:
+- 招待の通知から入ってきたこと（招待には招待した人の UserId が付いています）
+- 来た人が **はじめてこのゲームを遊ぶ人** であること（保存データがない人）
+- 招待した人と **Roblox のフレンド** であること
+- DataStore が使えること
+
+招待した人が別のサーバーにいるときは MessagingService で知らせ、オフラインのときは次に入ったときに受け取れます（記録は DataStore `IhenDanchi_Invite_v1`）。
+数は `FriendInvite.luau` の `WELCOME_CHARMS`・`REFERRER_CHARMS`・`MAX_REWARDED` で変えられます。
+
+**注意**: 招待画面と招待からの参加は Studio では試せません。公開したゲームを2つのアカウントで遊んで確かめてください。
 
 ## アイコンとサムネイル
 
