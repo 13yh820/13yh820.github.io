@@ -215,6 +215,16 @@ Studio では Developer Product の購入はテスト購入になり、実際に
 - 車体が揺れすぎる / 硬い: `springFrequency`、`dampingRatio`
 - 加速や最高速の車種差: `BuildTuning` の変換式
 
+## Studio を開かずにできるチェック
+- 構文: Luau の `luau-compile --text <ファイル>` で全ファイルをコンパイル
+- Roblox API の名前の間違い: `tools/check_api.py`(Enum・サービス・クラス・メソッド・イベント・プロパティの名前を、
+  Roblox API の型定義と照らし合わせる)
+
+```
+curl -sSL -o globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
+python3 tools/check_api.py globalTypes.d.luau src
+```
+
 ## まだ入っていないもの
 - エンジン音とタイヤ音のアセットID(`VehicleEffects` の `ENGINE_SOUND_ID` と `SKID_SOUND_ID` を入れると鳴ります)
 - 他プレイヤーの車のスモークや炎(現在はタイヤの動きのみ)
