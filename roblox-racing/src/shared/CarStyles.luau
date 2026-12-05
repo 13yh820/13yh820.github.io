@@ -162,8 +162,8 @@ CarStyles.Styles = {
 		splitter = true,
 		sideIntakes = true,
 		diffuser = true,
-		fin = true,
 		skirts = true,
+		stripe = true,
 	},
 	-- AIの車(セダン型)
 	AI = {
