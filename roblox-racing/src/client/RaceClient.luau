@@ -241,9 +241,14 @@ function RaceClient.new(): RaceClient
 		elseif message.kind == "Queue" then
 			self.menu.Visible = false
 			self.queuePanel.Visible = true
-			self.queueLabel.Text = if message.alone
+			self.queueLabel.Text = if message.alone and message.global
+				then ("%s ・ 全サーバーから対戦相手を探しています(あと%d秒でAIと出発)"):format(message.courseName, message.startsIn)
+				elseif message.alone
 				then ("%s ・ ほかのプレイヤーを待っています(あと%d秒でAIと出発)"):format(message.courseName, message.startsIn)
 				else ("%s ・ マッチング中 %d/%d人 ・ あと%d秒"):format(message.courseName, message.count, message.max, message.startsIn)
+		elseif message.kind == "Teleporting" then
+			self.queuePanel.Visible = true
+			self.queueLabel.Text = "対戦相手が見つかりました!レース用のサーバーへ移動します…"
 		elseif message.kind == "QueueLeft" then
 			self.queuePanel.Visible = false
 		elseif message.kind == "Missions" and type(message.completed) == "table" then

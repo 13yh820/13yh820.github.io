@@ -34,6 +34,7 @@ local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
 local AiDriver = require(script.Parent:WaitForChild("AiDriver"))
+local GlobalMatchmaking = require(script.Parent:WaitForChild("GlobalMatchmaking"))
 
 local COUNTDOWN_SECONDS = 4
 local STATUS_INTERVAL = 0.2
@@ -42,6 +43,7 @@ local FINISH_TIMEOUT = 40 -- 最初の人がゴールしてから、残りの人
 local MAX_RACERS = 4
 local LOBBY_WAIT = 12 -- 2人そろってから開始までの待ち時間
 local ALONE_WAIT = 25 -- 1人のまま待つ最大時間
+local ALONE_WAIT_GLOBAL = 40 -- ほかのサーバーからも探せるときは少し長く待つ
 local AI_NAMES = { "Rival", "Blitz", "Comet" }
 local AI_COLORS = { Color3.fromRGB(60, 130, 240), Color3.fromRGB(250, 200, 40), Color3.fromRGB(80, 200, 120) }
 
@@ -332,6 +334,7 @@ function RaceService.IsRacing(player: Player): boolean
 end
 
 local function leaveQueue(player: Player, notify: boolean)
+	GlobalMatchmaking.Dequeue(player)
 	for id, queue in queues do
 		local index = table.find(queue.players, player)
 		if index then
@@ -443,6 +446,7 @@ local function joinQueue(player: Player)
 		queues[course.id] = queue
 	end
 	table.insert(queue.players, player)
+	GlobalMatchmaking.Enqueue(player, course.id)
 	if #queue.players >= 2 and not queue.startAt then
 		queue.startAt = now() + LOBBY_WAIT
 	end
@@ -464,7 +468,7 @@ local function updateQueues()
 		end
 		local startAt = if count >= MAX_RACERS then now()
 			elseif count >= 2 then queue.startAt or now() + LOBBY_WAIT
-			else queue.aloneSince + ALONE_WAIT
+			else queue.aloneSince + (if GlobalMatchmaking.IsEnabled() then ALONE_WAIT_GLOBAL else ALONE_WAIT)
 		if now() >= startAt then
 			queues[id] = nil
 			local entrants = {}
@@ -486,6 +490,7 @@ local function updateQueues()
 				max = MAX_RACERS,
 				startsIn = math.max(0, math.ceil(startAt - now())),
 				alone = count < 2,
+				global = GlobalMatchmaking.IsEnabled(),
 			})
 		end
 	end
@@ -713,6 +718,35 @@ function RaceService.Start()
 			end
 		end
 	end)
+
+	GlobalMatchmaking.Start({
+		-- ほかのサーバーの人とマッチした: 待ち列から外し、移動することを知らせる
+		onTeleporting = function(players)
+			for _, player in players do
+				leaveQueue(player, false)
+				remote:FireClient(player, { kind = "Teleporting" })
+			end
+		end,
+		-- 専用サーバーに全員そろった: マルチレースを始める
+		onReservedRace = function(players, courseId)
+			local course = Courses.List[courseId] or Courses.FirstRace
+			-- データの読み込みが遅い人もいるので、全員の車が出るまで最大15秒待つ
+			local deadline = os.clock() + 15
+			while os.clock() < deadline do
+				local ready = true
+				for _, player in players do
+					if player.Parent and not CarService.GetCar(player) then
+						ready = false
+					end
+				end
+				if ready then
+					break
+				end
+				task.wait(0.5)
+			end
+			startRace(players, course, "multi")
+		end,
+	})
 
 	RunService.PreSimulation:Connect(stepRaces)
 	RunService.Heartbeat:Connect(updateAll)
