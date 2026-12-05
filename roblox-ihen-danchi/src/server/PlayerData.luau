@@ -5,7 +5,8 @@
 -- 保存形式（DataStore "IhenDanchi_Player_v1"、キー "player_<UserId>"）:
 --   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... }, tutorialDone = true,
 --     settings = { ... }, achievements = { first_step = 解除した時刻, ... }, stats = { clears = 3, ... },
---     daily = { day = 日付番号, progress = { ... }, done = { ... }, rewarded = false } }
+--     daily = { day = 日付番号, progress = { ... }, done = { ... }, rewarded = false },
+--     login = { lastDay = 日付番号, streak = 連続日数, total = 合計日数 } }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
@@ -97,7 +98,7 @@ end
 
 function PlayerData.load(player: Player)
 	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
-		achievements = {}, stats = {}, daily = nil, loaded = true }
+		achievements = {}, stats = {}, daily = nil, login = nil, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -113,6 +114,9 @@ function PlayerData.load(player: Player)
 				data.stats = if type(saved.stats) == "table" then saved.stats else {}
 				if type(saved.daily) == "table" and type(saved.daily.progress) == "table" and type(saved.daily.done) == "table" then
 					data.daily = saved.daily
+				end
+				if type(saved.login) == "table" and tonumber(saved.login.lastDay) and tonumber(saved.login.streak) then
+					data.login = saved.login
 				end
 			end
 		else
@@ -148,6 +152,7 @@ function PlayerData.save(player: Player): boolean
 		achievements = data.achievements,
 		stats = data.stats,
 		daily = data.daily,
+		login = data.login,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()

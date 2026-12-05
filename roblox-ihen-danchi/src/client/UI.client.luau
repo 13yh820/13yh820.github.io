@@ -1060,6 +1060,135 @@ task.spawn(function()
 	end
 end)
 
+---------------------------------------------------------------- ログインボーナス
+local loginPanel = newPanel("LoginBonusPanel", "ログインボーナス")
+local loginStreak = label(loginPanel, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.07),
+	Size = UDim2.fromScale(0.4, 0.07),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	ZIndex = 6,
+})
+label(loginPanel, {
+	Position = UDim2.fromScale(0.07, 0.16),
+	Size = UDim2.fromScale(0.86, 0.05),
+	Font = Enum.Font.Gotham,
+	Text = "毎日1回スタンプがもらえます。1日でも空くと1日目に戻ります。",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+
+local loginCells = {}
+for i = 1, 7 do
+	local cell = Instance.new("Frame")
+	cell.Position = UDim2.fromScale(0.07 + (i - 1) * 0.124, 0.27)
+	cell.Size = UDim2.fromScale(0.116, 0.3)
+	cell.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	cell.BorderSizePixel = 0
+	cell.ZIndex = 6
+	cell.Parent = loginPanel
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = GOLD
+	stroke.Thickness = 2
+	stroke.Enabled = false
+	stroke.Parent = cell
+	local dayText = label(cell, {
+		Position = UDim2.fromScale(0.05, 0.05),
+		Size = UDim2.fromScale(0.9, 0.2),
+		Font = Enum.Font.Gotham,
+		Text = ("%d日目"):format(i),
+		TextColor3 = DIM,
+		ZIndex = 7,
+	})
+	local stamp = label(cell, {
+		Position = UDim2.fromScale(0.1, 0.3),
+		Size = UDim2.fromScale(0.8, 0.38),
+		Text = "",
+		TextColor3 = RED,
+		ZIndex = 7,
+	})
+	local reward = label(cell, {
+		Position = UDim2.fromScale(0.05, 0.74),
+		Size = UDim2.fromScale(0.9, 0.2),
+		Font = Enum.Font.Gotham,
+		TextColor3 = WHITE,
+		ZIndex = 7,
+	})
+	loginCells[i] = { cell = cell, stroke = stroke, dayText = dayText, stamp = stamp, reward = reward }
+end
+
+local loginResult = label(loginPanel, {
+	Position = UDim2.fromScale(0.07, 0.62),
+	Size = UDim2.fromScale(0.86, 0.06),
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextColor3 = GOLD,
+	ZIndex = 6,
+})
+local loginClaim = smallButton(loginPanel, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.71),
+	Size = UDim2.fromScale(0.36, 0.1),
+	Text = "受け取る",
+	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+})
+
+local loginInfo = nil
+local function updateLogin()
+	loginInfo = decodeAttr(player, "LoginBonus", nil)
+	if not loginInfo then
+		return
+	end
+	local today = loginInfo.day
+	for i, c in ipairs(loginCells) do
+		local charms = loginInfo.rewards[i] or 0
+		c.reward.Text = if charms > 0 then ("お守り×%d"):format(charms) else "スタンプ"
+		c.reward.TextColor3 = if charms > 0 then GOLD else DIM
+		-- 今日より前の日と、受け取った今日には印を押す
+		local stamped = i < today or (i == today and loginInfo.claimed)
+		c.stamp.Text = if stamped then "済" else ""
+		c.stroke.Enabled = i == today
+		c.dayText.TextColor3 = if i == today then WHITE else DIM
+		c.cell.BackgroundColor3 = if stamped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
+	end
+	loginStreak.Text = ("連続 %d日"):format(if loginInfo.claimed then loginInfo.streak else loginInfo.streak - 1)
+	loginClaim.Visible = not loginInfo.claimed
+	if not loginInfo.claimed then
+		loginResult.Text = ""
+	elseif loginResult.Text == "" then
+		loginResult.Text = "今日のスタンプは押しました。また明日。"
+	end
+end
+
+-- タイトル画面にいて、まだ受け取っていなければ自動で開く（ほかのパネルを見ている間は邪魔しない）
+local function maybeShowLogin()
+	if not inTitle or not loginInfo or loginInfo.claimed or loginPanel.Visible then
+		return
+	end
+	for _, panel in ipairs(openPanels) do
+		if panel.Visible then
+			return
+		end
+	end
+	openPanel(loginPanel)
+end
+
+player.AttributeChanged:Connect(function(name)
+	if name == "LoginBonus" then
+		updateLogin()
+		maybeShowLogin()
+	end
+end)
+updateLogin()
+
+loginClaim.Activated:Connect(function()
+	loginClaim.Visible = false
+	remote:FireServer("claimLogin")
+end)
+
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
 local function setFlashlight(on: boolean)
@@ -1451,6 +1580,7 @@ local function showTitle()
 	settingsHudButton.Visible = false
 	closeSettings()
 	titleGui.Enabled = true
+	task.delay(1.6, maybeShowLogin)
 	if controls then
 		controls:Disable()
 	end
@@ -1633,6 +1763,13 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		end)
 	elseif action == "achievement" then
 		showToast(data)
+	elseif action == "loginClaimed" then
+		loginResult.Text = if data.charms > 0
+			then ("%d日目のごほうび：お守りを %d つもらった"):format(data.day, data.charms)
+			else ("%d日目のスタンプを押した"):format(data.day)
+		if data.day == 7 then
+			loginResult.Text ..= "　1周しました！"
+		end
 	elseif action == "tutorial" then
 		showHint(data)
 	elseif action == "tutorialDone" then

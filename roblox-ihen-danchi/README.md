@@ -23,7 +23,8 @@ roblox-ihen-danchi/
    │  ├─ Shop.luau               … ModuleScript：ゲームパス・お守りの設定と購入処理
    │  ├─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変・実績の保存
    │  ├─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
-   │  └─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
+   │  ├─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
+   │  └─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -46,10 +47,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `PlayerData`（`PlayerData.luau`）
    - **ModuleScript** … 名前 `Achievements`（`Achievements.luau`）
    - **ModuleScript** … 名前 `DailyMissions`（`DailyMissions.luau`）
+   - **ModuleScript** … 名前 `LoginBonus`（`LoginBonus.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -221,6 +223,7 @@ DataStore を使うには、次の2つが必要です。
 | 異変ハンター / 異変博士 | 異変を10種類 / すべて見つける |
 | 迷い人 | 通算10回、最上階に戻される |
 | 身代わり | お守りに助けられる |
+| 皆勤賞 | 7日連続でログインする |
 | 見回り当番 | デイリーミッションを7日分達成する |
 | 隠し実績 ×3 | 解除するまで「？？？」と表示される |
 
@@ -250,6 +253,20 @@ DataStore を使うには、次の2つが必要です。
 
 ごほうびの数は `DailyMissions.luau` の `REWARD_CHARMS`、ミッションの候補は `POOL` で変えられます。
 `POOL` の `event` は `find`（異変を見つけた）・`normal`（異変のない廊下を進んだ）・`floor`（正しい道を選んだ）・`streak`（連続正解数）・`clear`・`clearNoCharm` のどれかです。
+
+## ログインボーナス
+その日はじめてタイトル画面が出たときに、7日分のスタンプカードが開きます。「受け取る」を押すとその日のスタンプが押されます。
+
+- 日付はデイリーミッションと同じく **日本時間の0時** で切り替わります
+- 前の日にも受け取っていれば連続日数が増え、**1日でも空くと1日目に戻ります**
+- 7日目のあとは、また1日目から（連続日数はそのまま数え続けます）
+- DataStore が使えないときは出しません（入り直すたびにもらえてしまうため）
+
+| 日 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| ごほうび | スタンプ | スタンプ | お守り×1 | スタンプ | お守り×1 | スタンプ | お守り×2 |
+
+ごほうびは `LoginBonus.luau` の `REWARDS`（1〜7日目のお守りの数）で変えられます。
 
 ## アイコンとサムネイル
 

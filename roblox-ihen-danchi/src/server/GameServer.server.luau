@@ -21,6 +21,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Shop = require(script.Parent.Shop)
 local Achievements = require(script.Parent.Achievements)
 local DailyMissions = require(script.Parent.DailyMissions)
+local LoginBonus = require(script.Parent.LoginBonus)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -674,6 +675,7 @@ end)
 Shop.init(remote)
 Achievements.init(remote)
 DailyMissions.init(remote)
+LoginBonus.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
@@ -692,6 +694,7 @@ local function onPlayer(player: Player)
 		Achievements.checkFound(player, findableCount(player))
 		Achievements.syncBadges(player)
 		DailyMissions.publish(player)
+		LoginBonus.publish(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
@@ -720,6 +723,10 @@ remote.OnServerEvent:Connect(function(player, action, value)
 			data.settings = clean
 			PlayerData.markDirty(player)
 		end
+		return
+	end
+	if action == "claimLogin" then
+		LoginBonus.claim(player)
 		return
 	end
 	if action == "setCharm" then
