@@ -12,9 +12,11 @@
 --   ctx.getRootPosition() プレイヤーの位置（廊下ローカル座標, いなければ nil）
 --
 -- 新しい異変はこの表に1行足すだけで追加できる。
+-- event = "イベントID" を付けた異変は、そのイベントの開催中だけ出る（Events.luau）。
 
 local Builder = require(script.Parent.HallwayBuilder)
 local Sounds = require(script.Parent.Sounds)
+local Events = require(script.Parent.Events)
 local at = Builder.at
 local part = Builder.part
 
@@ -422,6 +424,39 @@ Anomalies.list = {
 					fig:Destroy()
 				end
 			end)
+		end,
+	},
+
+	---------------------------------------------------------------- イベント限定（冬の団地）
+	{
+		id = "snow_inside",
+		event = "winter",
+		desc = "【冬の団地】廊下の中にまで雪が降っていた",
+		enabled = function()
+			return Events.isActive("winter")
+		end,
+		apply = function(_refs, ctx)
+			Events.addSnow(ctx.model, true)
+		end,
+	},
+	{
+		id = "snowman",
+		event = "winter",
+		desc = "【冬の団地】廊下に雪だるまが立っていた",
+		enabled = function()
+			return Events.isActive("winter")
+		end,
+		apply = function(_refs, ctx)
+			local z = ctx.rng:NextInteger(30, 60)
+			local white = Color3.fromRGB(240, 242, 248)
+			local noCollide = { CanCollide = false, Shape = Enum.PartType.Ball }
+			part(ctx.model, "SnowBody", Vector3.new(3, 3, 3), at(3, 1.5, z), white, Enum.Material.Snow, noCollide)
+			part(ctx.model, "SnowHead", Vector3.new(2, 2, 2), at(3, 3.8, z), white, Enum.Material.Snow, noCollide)
+			-- 顔はドア側（廊下を歩く人の横）ではなく、スタート側を向く
+			for _, dx in ipairs({ -0.35, 0.35 }) do
+				part(ctx.model, "Eye", Vector3.new(0.2, 0.2, 0.2), at(3 + dx, 4.05, z - 0.92), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic, noCollide)
+			end
+			part(ctx.model, "Nose", Vector3.new(0.18, 0.18, 0.6), at(3, 3.8, z - 1.1), Color3.fromRGB(230, 120, 30), Enum.Material.SmoothPlastic, { CanCollide = false })
 		end,
 	},
 }

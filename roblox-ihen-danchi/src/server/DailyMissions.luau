@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 
 local PlayerData = require(script.Parent.PlayerData)
 local Achievements = require(script.Parent.Achievements)
+local Events = require(script.Parent.Events)
 
 local DailyMissions = {}
 
@@ -104,7 +105,7 @@ function DailyMissions.publish(player: Player)
 			day = d.day,
 			missions = missions,
 			rewarded = d.rewarded == true,
-			reward = REWARD_CHARMS,
+			reward = REWARD_CHARMS + Events.dailyBonus(),
 			resetAt = resetAt(d.day),
 		})
 	)
@@ -148,12 +149,13 @@ function DailyMissions.record(player: Player, event: string, value: number?)
 		end
 		if all then
 			d.rewarded = true
-			data.charms += REWARD_CHARMS
+			local reward = REWARD_CHARMS + Events.dailyBonus()
+			data.charms += reward
 			PlayerData.publish(player)
 			if remote then
 				remote:FireClient(player, "achievement", {
 					header = "◆ 今日のミッションをすべて達成",
-					name = ("お守りを %d つもらった"):format(REWARD_CHARMS),
+					name = ("お守りを %d つもらった"):format(reward),
 					desc = "また明日も見回りにきてください",
 				})
 			end

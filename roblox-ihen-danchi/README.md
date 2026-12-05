@@ -25,7 +25,8 @@ roblox-ihen-danchi/
    │  ├─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
    │  ├─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
    │  ├─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
-   │  └─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
+   │  ├─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
+   │  └─ Events.luau             … ModuleScript：期間限定イベントの予定と効果
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -50,10 +51,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `DailyMissions`（`DailyMissions.luau`）
    - **ModuleScript** … 名前 `LoginBonus`（`LoginBonus.luau`）
    - **ModuleScript** … 名前 `FriendInvite`（`FriendInvite.luau`）
+   - **ModuleScript** … 名前 `Events`（`Events.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -226,6 +228,7 @@ DataStore を使うには、次の2つが必要です。
 | 迷い人 | 通算10回、最上階に戻される |
 | 身代わり | お守りに助けられる |
 | ご近所さん | 招待したフレンドが遊びに来る |
+| お祭り好き | 期間限定イベントの目標を達成する |
 | 皆勤賞 | 7日連続でログインする |
 | 見回り当番 | デイリーミッションを7日分達成する |
 | 隠し実績 ×3 | 解除するまで「？？？」と表示される |
@@ -289,6 +292,32 @@ DataStore を使うには、次の2つが必要です。
 数は `FriendInvite.luau` の `WELCOME_CHARMS`・`REFERRER_CHARMS`・`MAX_REWARDED` で変えられます。
 
 **注意**: 招待画面と招待からの参加は Studio では試せません。公開したゲームを2つのアカウントで遊んで確かめてください。
+
+## 期間限定イベント
+`Events.luau` の `SCHEDULE` に開催期間を書いておくと、その期間（日本時間）に自動で始まり、自動で終わります。サーバーを入れ替える必要はありません。
+
+イベント中にできること:
+- タイトル画面の右上に「開催中」のバナーが出て、押すと詳しいパネルが開く（始まる前は「予告」が出る）
+- 廊下に飾りがつく（全部の階で同じなので異変ではありません）
+- そのイベントだけの異変が出る
+- 期間中の目標を達成すると、お守りがもらえる（1回だけ）
+- デイリーミッションのごほうびが増える
+
+### 入っているイベント：冬の団地（2026/12/20〜2027/1/7）
+| 項目 | 内容 |
+|---|---|
+| 飾り | 手すりの外に雪が降る |
+| 限定の異変 | 廊下の中にまで雪が降っている／廊下に雪だるまが立っている |
+| 目標 | 期間中に異変を20回見つける → お守り×3 |
+| デイリー | 3つ達成のごほうびが お守り+1 |
+
+限定の異変は図鑑の最後に「限定」として残りますが、「発見 ○/30」や実績「異変博士」の数には入りません（期間外に取れなくなるため）。
+
+### イベントの追加
+`SCHEDULE` にあるコメントの例をまねて1つ書き足します。限定の異変を作るときは、`Anomalies.luau` の異変に `event = "イベントID"` と、`enabled = function() return Events.isActive("イベントID") end` を付けます。
+
+### Studio で試す
+`Events.FORCE = "winter"` にすると、日付に関係なく開催中になります。**公開前に `""` に戻してください。**
 
 ## アイコンとサムネイル
 

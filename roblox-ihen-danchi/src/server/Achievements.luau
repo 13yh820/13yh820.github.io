@@ -28,6 +28,7 @@ Achievements.LIST = {
 	{ id = "wrong_10", badgeId = 0, name = "迷い人", desc = "通算10回、最上階に戻される" },
 	{ id = "charm_used", badgeId = 0, name = "身代わり", desc = "お守りに助けられる" },
 	{ id = "invite_1", badgeId = 0, name = "ご近所さん", desc = "招待したフレンドが遊びに来る" },
+	{ id = "event_clear", badgeId = 0, name = "お祭り好き", desc = "期間限定イベントの目標を達成する" },
 	{ id = "login_7", badgeId = 0, name = "皆勤賞", desc = "7日連続でログインする" },
 	{ id = "daily_7", badgeId = 0, name = "見回り当番", desc = "デイリーミッションを7日分達成する" },
 	{ id = "shadow_found", badgeId = 0, name = "目が合った", desc = "黒い人影に気づいて引き返す", hidden = true },
@@ -88,14 +89,18 @@ function Achievements.addStat(player: Player, stat: string, amount: number?): nu
 end
 
 -- 見つけた異変の数で解除される実績をまとめて確かめる
-function Achievements.checkFound(player: Player, totalAnomalies: number)
+-- countable: 数に入れる異変のID（期間限定の異変などを除いたもの）
+function Achievements.checkFound(player: Player, countable: { [string]: boolean })
 	local data = PlayerData.get(player)
 	if not data then
 		return
 	end
-	local count = 0
-	for _ in pairs(data.found) do
-		count += 1
+	local count, total = 0, 0
+	for id in pairs(countable) do
+		total += 1
+		if data.found[id] then
+			count += 1
+		end
 	end
 	if count >= 1 then
 		Achievements.award(player, "first_find")
@@ -103,7 +108,7 @@ function Achievements.checkFound(player: Player, totalAnomalies: number)
 	if count >= 10 then
 		Achievements.award(player, "found_10")
 	end
-	if totalAnomalies > 0 and count >= totalAnomalies then
+	if total > 0 and count >= total then
 		Achievements.award(player, "found_all")
 	end
 end

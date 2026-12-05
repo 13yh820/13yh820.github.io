@@ -23,6 +23,7 @@ local Achievements = require(script.Parent.Achievements)
 local DailyMissions = require(script.Parent.DailyMissions)
 local LoginBonus = require(script.Parent.LoginBonus)
 local FriendInvite = require(script.Parent.FriendInvite)
+local Events = require(script.Parent.Events)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -270,7 +271,7 @@ local bag: { number } = {}
 
 -- 全種類を一巡するまで同じ異変が出ないようにする
 -- （音だけの異変は、その音のIDが設定されているときだけ出す）
-local function nextAnomaly()
+local function nextAnomaly(): any
 	if #bag == 0 then
 		for i, a in ipairs(Anomalies.list) do
 			if not a.enabled or a.enabled() then
@@ -282,7 +283,14 @@ local function nextAnomaly()
 			bag[i], bag[j] = bag[j], bag[i]
 		end
 	end
-	return Anomalies.list[table.remove(bag)]
+	-- 袋に入れたあとでイベントが終わった異変などは飛ばす
+	while #bag > 0 do
+		local a = Anomalies.list[table.remove(bag)]
+		if not a.enabled or a.enabled() then
+			return a
+		end
+	end
+	return nextAnomaly()
 end
 
 local function getRoot(): (BasePart?, Player?)
@@ -309,19 +317,29 @@ local function findAnomaly(id: string)
 	return nil
 end
 
--- その人が出会える異変の数（音のIDがない異変や、点滅を減らす設定で出ない異変を除く）
-local function findableCount(player: Player): number
-	local n = 0
+-- その人が出会える異変のID（音のIDがない異変や、点滅を減らす設定で出ない異変を除く）
+local function findableIds(player: Player): { [string]: boolean }
+	local ids = {}
 	for _, a in ipairs(Anomalies.list) do
-		local available = not a.enabled or a.enabled()
+		-- 期間限定の異変は「すべて」に数えない（期間外に取れなくなるため）
+		local available = not a.event and (not a.enabled or a.enabled())
 		if a.flashing and player:GetAttribute("ReduceFlash") == true then
 			available = false
 		end
 		if available then
-			n += 1
+			ids[a.id] = true
 		end
 	end
-	return n
+	return ids
+end
+
+-- デイリーミッションとイベントの目標に出来事を記録する
+-- streak（連続正解数）は「今の記録」、それ以外は増える量
+local function recordProgress(player: Player, event: string, value: number?)
+	DailyMissions.record(player, event, value)
+	if event ~= "streak" then
+		Events.record(player, event, value)
+	end
 end
 
 -- forced: 異変のIDを渡すとその異変を必ず出す / false なら異変なし / nil ならいつもの抽選
@@ -331,6 +349,7 @@ local function buildFloor(forced: (string | boolean)?)
 		hallway:Destroy()
 	end
 	hallway, refs = Builder.build(workspace, floor, floor == GOAL_FLOOR)
+	Events.decorate(hallway)
 	currentAnomaly = nil
 
 	-- 最上階（＝毎回のスタート）と1階は必ず正常。正常な廊下を覚えてもらうため。
@@ -431,9 +450,9 @@ local function transition(player: Player, choice: "forward" | "back")
 		if not assisted and elapsed <= 300 then
 			Achievements.award(player, "clear_fast")
 		end
-		DailyMissions.record(player, "clear")
+		recordProgress(player, "clear")
 		if not assisted then
-			DailyMissions.record(player, "clearNoCharm")
+			recordProgress(player, "clearNoCharm")
 		end
 		task.wait(6)
 		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
@@ -481,11 +500,20 @@ local function transition(player: Player, choice: "forward" | "back")
 			data.found[missed.id] = true
 			PlayerData.markDirty(player)
 			PlayerData.publish(player)
-			local count = 0
-			for _ in pairs(data.found) do
-				count += 1
+			if missed.event then
+				msg ..= "\n期間限定の異変を発見"
+			else
+				local count, total = 0, 0
+				for _, a in ipairs(Anomalies.list) do
+					if not a.event then
+						total += 1
+						if data.found[a.id] then
+							count += 1
+						end
+					end
+				end
+				msg ..= ("\n新しい異変を発見（%d/%d）"):format(count, total)
 			end
-			msg ..= ("\n新しい異変を発見（%d/%d）"):format(count, #Anomalies.list)
 		end
 	else
 		misses += 1
@@ -523,9 +551,9 @@ local function transition(player: Player, choice: "forward" | "back")
 		for _, id in ipairs(awards) do
 			Achievements.award(player, id)
 		end
-		Achievements.checkFound(player, findableCount(player))
+		Achievements.checkFound(player, findableIds(player))
 		for _, e in ipairs(daily) do
-			DailyMissions.record(player, e[1], e[2])
+			recordProgress(player, e[1], e[2])
 		end
 	end)
 	task.wait(0.5)
@@ -678,10 +706,11 @@ Achievements.init(remote)
 DailyMissions.init(remote)
 LoginBonus.init(remote)
 FriendInvite.init(remote)
+Events.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
-		table.insert(list, { id = a.id, desc = a.desc })
+		table.insert(list, { id = a.id, desc = a.desc, event = a.event })
 	end
 	remote:SetAttribute("AnomalyList", HttpService:JSONEncode(list))
 end
@@ -693,11 +722,12 @@ local function onPlayer(player: Player)
 	task.spawn(function()
 		PlayerData.load(player)
 		-- 以前のデータから条件を満たしている実績があれば解除する
-		Achievements.checkFound(player, findableCount(player))
+		Achievements.checkFound(player, findableIds(player))
 		Achievements.syncBadges(player)
 		DailyMissions.publish(player)
 		LoginBonus.publish(player)
 		FriendInvite.onLoaded(player)
+		Events.publishPlayer(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)

@@ -734,7 +734,7 @@ for i, a in ipairs(anomalyList) do
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 7,
 	})
-	bookEntries[a.id] = { label = l, index = i, desc = a.desc }
+	bookEntries[a.id] = { label = l, index = i, desc = a.desc, event = a.event }
 end
 
 -- パスを持っていない人向けの案内
@@ -764,18 +764,27 @@ end)
 
 local function updateBook()
 	local found = {}
-	local count = 0
 	for _, id in ipairs(decodeAttr(player, "Found", {})) do
 		found[id] = true
-		count += 1
 	end
-	bookCount.Text = ("発見 %d / %d"):format(count, #anomalyList)
+	-- 期間限定の異変は数に入れない（一覧の最後に「限定」として出す）
+	local count, total = 0, 0
+	for _, a in ipairs(anomalyList) do
+		if not a.event then
+			total += 1
+			if found[a.id] then
+				count += 1
+			end
+		end
+	end
+	bookCount.Text = ("発見 %d / %d"):format(count, total)
 	local unlocked = player:GetAttribute("Pass_encyclopedia") == true
 	bookScroll.Visible = unlocked
 	bookLocked.Visible = not unlocked
 	for id, e in pairs(bookEntries) do
 		local isFound = found[id] == true
-		e.label.Text = ("No.%02d　%s"):format(e.index, if isFound then e.desc else "？？？")
+		local head = if e.event then "限定" else ("No.%02d"):format(e.index)
+		e.label.Text = ("%s　%s"):format(head, if isFound then e.desc else "？？？")
 		e.label.TextColor3 = if isFound then WHITE else DIM
 	end
 end
@@ -1282,6 +1291,177 @@ inviteSend.Activated:Connect(function()
 	end)
 	inviteStatus.Text = if okPrompt then "" else "招待画面を開けませんでした"
 	inviting = false
+end)
+
+---------------------------------------------------------------- 期間限定イベント
+local eventBanner = Instance.new("TextButton")
+eventBanner.Name = "EventBanner"
+eventBanner.AnchorPoint = Vector2.new(1, 0)
+eventBanner.Position = UDim2.new(1, -24, 0, 70)
+eventBanner.Size = UDim2.new(0, 260, 0, 58)
+eventBanner.BackgroundColor3 = Color3.fromRGB(24, 28, 36)
+eventBanner.BackgroundTransparency = 0.15
+eventBanner.BorderSizePixel = 0
+eventBanner.AutoButtonColor = true
+eventBanner.Text = ""
+eventBanner.ZIndex = 3
+eventBanner.Visible = false
+eventBanner.Parent = titleRoot
+local bannerStroke = Instance.new("UIStroke")
+bannerStroke.Thickness = 1.5
+bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+bannerStroke.Parent = eventBanner
+local bannerTitle = label(eventBanner, {
+	Position = UDim2.new(0, 10, 0, 6),
+	Size = UDim2.new(1, -20, 0, 24),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 4,
+})
+local bannerSub = label(eventBanner, {
+	Position = UDim2.new(0, 10, 0, 33),
+	Size = UDim2.new(1, -20, 0, 17),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 4,
+})
+
+local eventPanel = newPanel("EventPanel", "期間限定イベント")
+local eventName = label(eventPanel, {
+	Position = UDim2.fromScale(0.07, 0.16),
+	Size = UDim2.fromScale(0.86, 0.07),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+local eventPeriod = label(eventPanel, {
+	Position = UDim2.fromScale(0.07, 0.24),
+	Size = UDim2.fromScale(0.86, 0.045),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+local eventDesc = label(eventPanel, {
+	Position = UDim2.fromScale(0.07, 0.31),
+	Size = UDim2.fromScale(0.86, 0.1),
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ZIndex = 6,
+})
+local eventGoal = label(eventPanel, {
+	Position = UDim2.fromScale(0.07, 0.45),
+	Size = UDim2.fromScale(0.65, 0.055),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+local eventCount = label(eventPanel, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.45),
+	Size = UDim2.fromScale(0.2, 0.055),
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	ZIndex = 6,
+})
+local eventBarBack = Instance.new("Frame")
+eventBarBack.Position = UDim2.fromScale(0.07, 0.52)
+eventBarBack.Size = UDim2.fromScale(0.86, 0.02)
+eventBarBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+eventBarBack.BorderSizePixel = 0
+eventBarBack.ZIndex = 6
+eventBarBack.Parent = eventPanel
+local eventBar = Instance.new("Frame")
+eventBar.Size = UDim2.fromScale(0, 1)
+eventBar.BorderSizePixel = 0
+eventBar.ZIndex = 7
+eventBar.Parent = eventBarBack
+local eventPerks = label(eventPanel, {
+	Position = UDim2.fromScale(0.07, 0.58),
+	Size = UDim2.fromScale(0.86, 0.22),
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ZIndex = 6,
+})
+
+local function formatLeft(seconds: number): string
+	seconds = math.max(0, math.floor(seconds))
+	local days = seconds // 86400
+	if days >= 1 then
+		return ("%d日"):format(days)
+	end
+	return ("%d時間%d分"):format(seconds // 3600, seconds // 60 % 60)
+end
+local function formatDate(unix: number): string
+	-- 日本時間で表示する
+	local t = DateTime.fromUnixTimestamp(unix + 9 * 3600):ToUniversalTime()
+	return ("%d/%d"):format(t.Month, t.Day)
+end
+
+local function updateEvent()
+	local info = decodeAttr(remote, "Event", {})
+	local now = workspace:GetServerTimeNow()
+	local e = info.active
+	if e then
+		local color = Color3.fromRGB(e.color[1], e.color[2], e.color[3])
+		local prog = decodeAttr(player, "EventProgress", nil)
+		local progress = if prog and prog.id == e.id then prog.progress else 0
+		local rewarded = prog ~= nil and prog.id == e.id and prog.rewarded == true
+		eventBanner.Visible = true
+		bannerStroke.Color = color
+		bannerTitle.Text = "開催中：" .. e.name
+		bannerTitle.TextColor3 = color
+		bannerSub.Text = ("あと %s　%s"):format(formatLeft(e.endsAt - now), if rewarded then "目標達成！" else ("目標 %d/%d"):format(progress, e.target))
+		eventName.Text = e.name
+		eventName.TextColor3 = color
+		eventPeriod.Text = ("%s 〜 %s（のこり %s）"):format(formatDate(e.startsAt), formatDate(e.endsAt - 1), formatLeft(e.endsAt - now))
+		eventDesc.Text = e.desc
+		eventGoal.Text = (if rewarded then "✓ " else "") .. e.goalText
+		eventGoal.TextColor3 = if rewarded then GOLD else WHITE
+		eventCount.Text = ("%d / %d"):format(progress, e.target)
+		eventBar.BackgroundColor3 = if rewarded then GOLD else color
+		eventBar.Size = UDim2.fromScale(math.clamp(progress / e.target, 0, 1), 1)
+		local perks = {
+			("・目標を達成すると お守り×%d%s"):format(e.rewardCharms, if rewarded then "（受け取り済み）" else ""),
+			"・期間中だけの異変が出ます（図鑑には「限定」として残ります）",
+		}
+		if e.dailyBonus > 0 then
+			table.insert(perks, ("・デイリーミッションのごほうびが お守り+%d"):format(e.dailyBonus))
+		end
+		eventPerks.Text = table.concat(perks, "\n")
+	elseif info.upcoming then
+		eventBanner.Visible = true
+		bannerStroke.Color = DIM
+		bannerTitle.Text = "予告：" .. info.upcoming.name
+		bannerTitle.TextColor3 = WHITE
+		bannerSub.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
+		eventName.Text = info.upcoming.name
+		eventName.TextColor3 = WHITE
+		eventPeriod.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
+		eventDesc.Text = "お楽しみに。"
+		eventGoal.Text = ""
+		eventCount.Text = ""
+		eventBar.Size = UDim2.fromScale(0, 1)
+		eventPerks.Text = ""
+	else
+		eventBanner.Visible = false
+	end
+end
+remote:GetAttributeChangedSignal("Event"):Connect(updateEvent)
+player.AttributeChanged:Connect(function(name)
+	if name == "EventProgress" then
+		updateEvent()
+	end
+end)
+updateEvent()
+task.spawn(function()
+	while true do
+		task.wait(30) -- 残り時間の表示を更新
+		updateEvent()
+	end
+end)
+eventBanner.Activated:Connect(function()
+	openPanel(eventPanel)
 end)
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
