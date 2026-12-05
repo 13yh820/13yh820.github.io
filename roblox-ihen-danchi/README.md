@@ -22,7 +22,8 @@ roblox-ihen-danchi/
    │  ├─ Sounds.luau             … ModuleScript：効果音のID設定と再生
    │  ├─ Shop.luau               … ModuleScript：ゲームパス・お守りの設定と購入処理
    │  ├─ PlayerData.luau         … ModuleScript：お守りの数・見つけた異変・実績の保存
-   │  └─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
+   │  ├─ Achievements.luau       … ModuleScript：実績の一覧と解除（バッジ連携）
+   │  └─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -44,10 +45,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `Shop`（`Shop.luau`）
    - **ModuleScript** … 名前 `PlayerData`（`PlayerData.luau`）
    - **ModuleScript** … 名前 `Achievements`（`Achievements.luau`）
+   - **ModuleScript** … 名前 `DailyMissions`（`DailyMissions.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -219,6 +221,7 @@ DataStore を使うには、次の2つが必要です。
 | 異変ハンター / 異変博士 | 異変を10種類 / すべて見つける |
 | 迷い人 | 通算10回、最上階に戻される |
 | 身代わり | お守りに助けられる |
+| 見回り当番 | デイリーミッションを7日分達成する |
 | 隠し実績 ×3 | 解除するまで「？？？」と表示される |
 
 「異変博士」の「すべて」は、その人が出会える異変の数です（音のIDが未設定の異変や、「点滅を減らす」設定で出ない異変は数えません）。
@@ -230,6 +233,23 @@ DataStore を使うには、次の2つが必要です。
 
 あとからバッジIDを設定しても、すでに実績を解除している人には次に入ったときにバッジが渡されます。
 実績を増やすときは `Achievements.LIST` に1行足して、`GameServer.server.luau` で `Achievements.award(player, "id")` を呼びます。
+
+## デイリーミッション
+タイトル画面の「デイリーミッション」から、その日の3つのミッションと進み具合を見られます。
+
+- 毎日 **日本時間の0時** に入れ替わります。日付から決まるので、全員・全サーバーで同じミッションです
+- 「やさしい」「ふつう」「むずかしい」から1つずつ選ばれます
+- 3つすべて達成すると **お守りが1つ** もらえます（1日1回）
+- 達成すると画面右上に通知が出ます。チュートリアルは数えません
+
+| むずかしさ | ミッションの候補 |
+|---|---|
+| やさしい | 異変を3回見つける／正しい道を5回選ぶ／異変のない廊下を3回進む |
+| ふつう | 異変を8回見つける／正しい道を15回選ぶ／異変のない廊下を8回進む／5回連続で正しい道を選ぶ |
+| むずかしい | 1回クリアする／お守りを使わずにクリアする／9回連続で正しい道を選ぶ |
+
+ごほうびの数は `DailyMissions.luau` の `REWARD_CHARMS`、ミッションの候補は `POOL` で変えられます。
+`POOL` の `event` は `find`（異変を見つけた）・`normal`（異変のない廊下を進んだ）・`floor`（正しい道を選んだ）・`streak`（連続正解数）・`clear`・`clearNoCharm` のどれかです。
 
 ## アイコンとサムネイル
 

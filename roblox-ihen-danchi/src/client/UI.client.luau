@@ -228,7 +228,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.054)
+	b.Size = UDim2.fromScale(0.75, 0.048)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -265,12 +265,13 @@ local function makeButton(name: string, text: string, y: number): TextButton
 end
 
 local startButton = makeButton("Start", "はじめる", 0.495)
-local howButton = makeButton("HowTo", "あそびかた", 0.558)
-local rankButton = makeButton("Ranking", "ランキング", 0.621)
-local shopButton = makeButton("Shop", "ショップ", 0.684)
-local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.747)
-local achButton = makeButton("Achievements", "実績", 0.81)
-local settingsButton = makeButton("Settings", "設定", 0.873)
+local howButton = makeButton("HowTo", "あそびかた", 0.551)
+local dailyButton = makeButton("Daily", "デイリーミッション", 0.607)
+local rankButton = makeButton("Ranking", "ランキング", 0.663)
+local shopButton = makeButton("Shop", "ショップ", 0.719)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.775)
+local achButton = makeButton("Achievements", "実績", 0.831)
+local settingsButton = makeButton("Settings", "設定", 0.887)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
@@ -890,11 +891,11 @@ local toastStroke = Instance.new("UIStroke")
 toastStroke.Color = Color3.fromRGB(240, 200, 90)
 toastStroke.Thickness = 1.5
 toastStroke.Parent = toast
-label(toast, {
+local toastHeader = label(toast, {
 	Position = UDim2.new(0, 12, 0, 6),
 	Size = UDim2.new(1, -24, 0, 16),
 	Font = Enum.Font.Gotham,
-	Text = "★ 実績解除",
+	Text = "",
 	TextColor3 = Color3.fromRGB(240, 200, 90),
 	TextXAlignment = Enum.TextXAlignment.Left,
 })
@@ -922,6 +923,7 @@ local function showToast(info)
 	task.spawn(function()
 		while #toastQueue > 0 do
 			local item = table.remove(toastQueue, 1)
+			toastHeader.Text = item.header or "★ 実績解除"
 			toastName.Text = item.name or ""
 			toastDesc.Text = item.desc or ""
 			tween(toast, 0.35, { Position = UDim2.new(1, -16, 0, 16) })
@@ -932,6 +934,131 @@ local function showToast(info)
 		toastRunning = false
 	end)
 end
+
+---------------------------------------------------------------- デイリーミッション
+local dailyPanel = newPanel("DailyPanel", "デイリーミッション")
+local dailyReset = label(dailyPanel, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.93, 0.07),
+	Size = UDim2.fromScale(0.4, 0.07),
+	Font = Enum.Font.Gotham,
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	ZIndex = 6,
+})
+label(dailyPanel, {
+	Position = UDim2.fromScale(0.07, 0.16),
+	Size = UDim2.fromScale(0.86, 0.05),
+	Font = Enum.Font.Gotham,
+	Text = "毎日0時（日本時間）に入れ替わります。",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+
+local GOLD = Color3.fromRGB(240, 200, 90)
+local dailyRows = {}
+for i = 1, 3 do
+	local row = Instance.new("Frame")
+	row.Position = UDim2.fromScale(0.07, 0.24 + (i - 1) * 0.14)
+	row.Size = UDim2.fromScale(0.86, 0.12)
+	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BorderSizePixel = 0
+	row.ZIndex = 6
+	row.Parent = dailyPanel
+	local text = label(row, {
+		Position = UDim2.fromScale(0.04, 0.1),
+		Size = UDim2.fromScale(0.72, 0.5),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 7,
+	})
+	local count = label(row, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.96, 0.1),
+		Size = UDim2.fromScale(0.2, 0.5),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 7,
+	})
+	local barBack = Instance.new("Frame")
+	barBack.Position = UDim2.fromScale(0.04, 0.72)
+	barBack.Size = UDim2.fromScale(0.92, 0.12)
+	barBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+	barBack.BorderSizePixel = 0
+	barBack.ZIndex = 7
+	barBack.Parent = row
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = RED
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 8
+	bar.Parent = barBack
+	dailyRows[i] = { row = row, text = text, count = count, bar = bar }
+end
+local dailyReward = label(dailyPanel, {
+	Position = UDim2.fromScale(0.07, 0.68),
+	Size = UDim2.fromScale(0.86, 0.06),
+	Font = Enum.Font.Gotham,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+
+local dailyResetAt = 0
+local function updateDaily()
+	local info = decodeAttr(player, "Daily", nil)
+	if not info then
+		for i, r in ipairs(dailyRows) do
+			r.text.Text = if i == 1 then "読み込み中…" else ""
+			r.count.Text = ""
+			r.bar.Size = UDim2.fromScale(0, 1)
+		end
+		dailyReward.Text = ""
+		dailyButton.Text = "デイリーミッション"
+		return
+	end
+	dailyResetAt = info.resetAt or 0
+	local doneCount = 0
+	for i, r in ipairs(dailyRows) do
+		local m = info.missions[i]
+		if m then
+			local done = m.progress >= m.target
+			if done then
+				doneCount += 1
+			end
+			r.text.Text = (if done then "✓ " else "") .. m.text
+			r.text.TextColor3 = if done then GOLD else WHITE
+			r.count.Text = ("%d / %d"):format(m.progress, m.target)
+			r.count.TextColor3 = if done then GOLD else DIM
+			r.bar.BackgroundColor3 = if done then GOLD else RED
+			r.bar.Size = UDim2.fromScale(m.progress / m.target, 1)
+		end
+	end
+	if info.rewarded then
+		dailyReward.Text = "今日のごほうびは受け取りました。また明日。"
+		dailyReward.TextColor3 = GOLD
+	else
+		dailyReward.Text = ("3つすべて達成すると、お守りを %d つもらえます。"):format(info.reward or 1)
+		dailyReward.TextColor3 = WHITE
+	end
+	dailyButton.Text = ("デイリーミッション（%d/3）"):format(doneCount)
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Daily" then
+		updateDaily()
+	end
+end)
+updateDaily()
+
+-- 入れ替わりまでの残り時間（パネルを開いているときだけ数える）
+task.spawn(function()
+	while true do
+		if dailyPanel.Visible and dailyResetAt > 0 then
+			local left = math.max(0, math.floor(dailyResetAt - workspace:GetServerTimeNow()))
+			dailyReset.Text = ("入れ替えまで %d:%02d:%02d"):format(left // 3600, left // 60 % 60, left % 60)
+		end
+		task.wait(1)
+	end
+end)
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
@@ -1453,6 +1580,9 @@ shopButton.Activated:Connect(function()
 end)
 bookButton.Activated:Connect(function()
 	openPanel(bookPanel)
+end)
+dailyButton.Activated:Connect(function()
+	openPanel(dailyPanel)
 end)
 achButton.Activated:Connect(function()
 	openPanel(achPanel)

@@ -4,7 +4,8 @@
 --
 -- 保存形式（DataStore "IhenDanchi_Player_v1"、キー "player_<UserId>"）:
 --   { charms = 2, found = { red_door = true, ... }, receipts = { "購入ID", ... }, tutorialDone = true,
---     settings = { ... }, achievements = { first_step = 解除した時刻, ... }, stats = { clears = 3, ... } }
+--     settings = { ... }, achievements = { first_step = 解除した時刻, ... }, stats = { clears = 3, ... },
+--     daily = { day = 日付番号, progress = { ... }, done = { ... }, rewarded = false } }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
@@ -96,7 +97,7 @@ end
 
 function PlayerData.load(player: Player)
 	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
-		achievements = {}, stats = {}, loaded = true }
+		achievements = {}, stats = {}, daily = nil, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -110,6 +111,9 @@ function PlayerData.load(player: Player)
 				data.settings = PlayerData.cleanSettings(saved.settings)
 				data.achievements = if type(saved.achievements) == "table" then saved.achievements else {}
 				data.stats = if type(saved.stats) == "table" then saved.stats else {}
+				if type(saved.daily) == "table" and type(saved.daily.progress) == "table" and type(saved.daily.done) == "table" then
+					data.daily = saved.daily
+				end
 			end
 		else
 			-- 読み込めなかったときは保存もしない（保存済みのデータを空で上書きしないため）
@@ -143,6 +147,7 @@ function PlayerData.save(player: Player): boolean
 		settings = data.settings,
 		achievements = data.achievements,
 		stats = data.stats,
+		daily = data.daily,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()

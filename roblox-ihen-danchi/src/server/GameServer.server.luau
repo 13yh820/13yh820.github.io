@@ -20,6 +20,7 @@ local Sounds = require(script.Parent.Sounds)
 local PlayerData = require(script.Parent.PlayerData)
 local Shop = require(script.Parent.Shop)
 local Achievements = require(script.Parent.Achievements)
+local DailyMissions = require(script.Parent.DailyMissions)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -261,6 +262,7 @@ local tutorialStep = 0
 local runStart = 0 -- 「はじめる」を押した時刻
 local misses = 0 -- 今回のプレイで間違えた回数
 local assisted = false -- 今回のプレイでお守りを使ったか（使ったら記録に残さない）
+local streak = 0 -- 連続で正しい道を選んだ回数（デイリーミッション用）
 local armed = false
 local bag: { number } = {}
 
@@ -427,6 +429,10 @@ local function transition(player: Player, choice: "forward" | "back")
 		if not assisted and elapsed <= 300 then
 			Achievements.award(player, "clear_fast")
 		end
+		DailyMissions.record(player, "clear")
+		if not assisted then
+			DailyMissions.record(player, "clearNoCharm")
+		end
 		task.wait(6)
 		-- タイトル画面に戻る（背景用に正常な最上階を用意しておく）
 		floor = TOP_FLOOR
@@ -450,8 +456,13 @@ local function transition(player: Player, choice: "forward" | "back")
 	local msg, color
 	local data = PlayerData.get(player)
 	local awards = {} -- 暗転が明けてから解除する実績
+	local daily = {} -- 暗転が明けてから記録するデイリーミッションの出来事
 	if correct then
 		floor -= 1
+		streak += 1
+		table.insert(daily, { "floor", 1 })
+		table.insert(daily, { if missed then "find" else "normal", 1 })
+		table.insert(daily, { "streak", streak })
 		msg = floor .. "階"
 		color = Color3.fromRGB(240, 240, 240)
 		if floor <= 5 then
@@ -476,6 +487,7 @@ local function transition(player: Player, choice: "forward" | "back")
 		end
 	else
 		misses += 1
+		streak = 0
 		if choice == "back" and not hadAnomaly then
 			table.insert(awards, "overthink")
 		end
@@ -510,6 +522,9 @@ local function transition(player: Player, choice: "forward" | "back")
 			Achievements.award(player, id)
 		end
 		Achievements.checkFound(player, findableCount(player))
+		for _, e in ipairs(daily) do
+			DailyMissions.record(player, e[1], e[2])
+		end
 	end)
 	task.wait(0.5)
 	busy = false
@@ -658,6 +673,7 @@ end)
 ---------------------------------------------------------------- ショップ・図鑑
 Shop.init(remote)
 Achievements.init(remote)
+DailyMissions.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
@@ -675,6 +691,7 @@ local function onPlayer(player: Player)
 		-- 以前のデータから条件を満たしている実績があれば解除する
 		Achievements.checkFound(player, findableCount(player))
 		Achievements.syncBadges(player)
+		DailyMissions.publish(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
@@ -728,6 +745,7 @@ remote.OnServerEvent:Connect(function(player, action, value)
 		runStart = os.clock()
 		misses = 0
 		assisted = false
+		streak = 0
 		remote:FireClient(player, "fadeIn", { floor = floor, msg = INTRO })
 		busy = false
 	end
