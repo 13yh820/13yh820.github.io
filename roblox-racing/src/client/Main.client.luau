@@ -16,6 +16,7 @@ local RaceClient = require(script.Parent:WaitForChild("RaceClient"))
 local GarageClient = require(script.Parent:WaitForChild("GarageClient"))
 
 local PERFECT_START_BOOST = 1.2
+local SLIPSTREAM_DELAY = 0.6 -- 真後ろにこの秒数いたら効き始める
 local NO_INPUT: VehicleController.Input = { throttle = 0, brake = 0, steer = 0, drift = false, nitro = false }
 
 local player = Players.LocalPlayer
@@ -97,6 +98,34 @@ local function startDriving(model: Model)
 
 	local telemetry = controller:GetTelemetry()
 	local latestInput = input:Read()
+
+	-- スリップストリームの判定: 前方6〜35stud・左右3.5stud以内に車がいて、時速60以上
+	local slipTime = 0
+	local function updateSlipstream(dt: number)
+		local chassis = model.PrimaryPart :: BasePart
+		local cf = chassis.CFrame
+		local speed = chassis.AssemblyLinearVelocity:Dot(cf.LookVector)
+		local myRace = model:GetAttribute("RaceId")
+		local behind = false
+		if speed > 60 then
+			for _, other in carsFolder:GetChildren() do
+				if other == model or not other:IsA("Model") or not other.PrimaryPart then
+					continue
+				end
+				-- レース中は同じレースの車だけ(すり抜ける車では効かない)
+				if myRace ~= nil and other:GetAttribute("RaceId") ~= myRace then
+					continue
+				end
+				local rel = cf:PointToObjectSpace((other.PrimaryPart :: BasePart).Position)
+				if -rel.Z > 6 and -rel.Z < 35 and math.abs(rel.X) < 3.5 and math.abs(rel.Y) < 4 then
+					behind = true
+					break
+				end
+			end
+		end
+		slipTime = if behind then slipTime + dt else math.max(0, slipTime - dt * 2)
+		controller.slipstream = slipTime >= SLIPSTREAM_DELAY
+	end
 	camera:Start(function()
 		return telemetry
 	end)
@@ -114,6 +143,7 @@ local function startDriving(model: Model)
 				controller:Reset()
 			end
 			latestInput = input:Read()
+			updateSlipstream(dt)
 			local locked = race:IsLocked() or garage:IsOpen()
 			controller:Step(dt, if locked then NO_INPUT else latestInput)
 		end),

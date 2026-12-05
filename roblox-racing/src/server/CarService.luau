@@ -232,6 +232,8 @@ local function spawnCar(player: Player, character: Model, atCFrame: CFrame?)
 		stats = stats,
 		color = paint.color,
 		paintMaterial = paint.material,
+		wrap = owned.wrap,
+		rim = owned.rim,
 		withSeat = true,
 	})
 	if owned.nickname ~= "" then

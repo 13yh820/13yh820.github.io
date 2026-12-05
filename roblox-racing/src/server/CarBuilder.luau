@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
 local CarStyles = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarStyles"))
+local Cosmetics = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Cosmetics"))
 
 local CarBuilder = {}
 
@@ -28,6 +29,8 @@ export type BuildOptions = {
 	stats: CarConfig.Stats,
 	color: Color3,
 	paintMaterial: Enum.Material?, -- 限定塗装の素材(ネオン・フォイルなど)
+	wrap: string?, -- ラッピングのID
+	rim: string?, -- ホイールの色のID
 	withSeat: boolean,
 }
 
@@ -129,7 +132,42 @@ function CarBuilder.Build(options: BuildOptions): (Model, BasePart, Seat?)
 		})
 		wheel.CFrame = chassis.CFrame * CFrame.new(offset)
 		wheel:SetAttribute("Index", i)
+		-- リム(タイヤより少し幅広で径の小さい円柱。クライアントがタイヤと一緒に動かす)
+		local rimDef = Cosmetics.FindRim(options.rim)
+		local rim = makePart({
+			Name = "Rim",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(1.16, tuning.wheelRadius * 1.25, tuning.wheelRadius * 1.25),
+			Color = if rimDef then rimDef.color else Color3.fromRGB(90, 92, 98),
+			Material = if rimDef then rimDef.material else Enum.Material.Metal,
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+		})
+		rim.CFrame = wheel.CFrame
+		rim.Parent = wheel
 		wheel.Parent = wheels
+	end
+
+	-- ラッピング(車体に貼る薄い模様。性能には関係しない)
+	local wrapDef = Cosmetics.FindWrap(options.wrap)
+	if wrapDef then
+		for i, p in Cosmetics.WrapPieces(wrapDef.id) do
+			local part = makePart({
+				Name = "Wrap" .. i,
+				Size = p.size,
+				Color = if p.second and wrapDef.color2 then wrapDef.color2 else wrapDef.color,
+				Material = Enum.Material.SmoothPlastic,
+				Massless = true,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+			})
+			part.CFrame = chassis.CFrame * p.cframe
+			part.Parent = body
+			weld(chassis, part)
+		end
 	end
 
 	model.PrimaryPart = chassis

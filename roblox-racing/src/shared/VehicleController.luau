@@ -38,6 +38,7 @@ export type Telemetry = {
 	nitro: number, -- 0〜1
 	boosting: boolean,
 	steer: number,
+	slipstream: boolean,
 }
 
 local VehicleController = {}
@@ -58,6 +59,7 @@ export type VehicleController = typeof(setmetatable(
 		driftAngle: number,
 		boostTimer: number,
 		boosting: boolean,
+		slipstream: boolean, -- 前の車の真後ろにいる(外から設定する)
 		onDriftEnd: ((driftTime: number, gotMiniBoost: boolean) -> ())?,
 	},
 	VehicleController
@@ -100,6 +102,7 @@ function VehicleController.new(model: Model, tuning: CarConfig.Tuning): VehicleC
 		driftAngle = 0,
 		boostTimer = 0,
 		boosting = false,
+		slipstream = false,
 		onDriftEnd = nil,
 	}, VehicleController)
 	return self
@@ -244,6 +247,11 @@ function VehicleController.Step(self: VehicleController, dt: number, input: Inpu
 			self.boosting = true
 			topSpeed *= t.nitroTopSpeedMultiplier
 		end
+		-- スリップストリーム: 空気抵抗が減る分、少し伸びる(後ろの車に逆転のチャンス)
+		if self.slipstream then
+			topSpeed *= 1.06
+			accel += t.maxAccel * 0.35 * input.throttle
+		end
 
 		if input.throttle > 0 and forwardSpeed >= -2 then
 			local ratio = math.clamp(forwardSpeed / topSpeed, 0, 1)
@@ -334,6 +342,7 @@ function VehicleController.GetTelemetry(self: VehicleController): Telemetry
 		nitro = self.nitro,
 		boosting = self.boosting,
 		steer = self.steer,
+		slipstream = self.slipstream,
 	}
 end
 

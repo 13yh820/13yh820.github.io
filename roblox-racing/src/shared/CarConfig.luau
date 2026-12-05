@@ -130,6 +130,10 @@ CarConfig.Cars = {
 	BoltEVS = { name = "ボルトEV-S", class = "S", kind = "EVスーパー/加速型", base = { speed = 693, accel = 924, handling = 732, nitro = 732 }, max = { speed = 855, accel = 1140, handling = 902, nitro = 902 } },
 	AstraV12 = { name = "アストラV12", class = "SS", kind = "ハイパーカー/最高速型", base = { speed = 990, accel = 900, handling = 855, nitro = 855 }, max = { speed = 1188, accel = 1080, handling = 1026, nitro = 1026 } },
 	ProtoLMP = { name = "プロトLMP", class = "SS", kind = "プロトタイプ/旋回型", base = { speed = 900, accel = 900, handling = 990, nitro = 810 }, max = { speed = 1080, accel = 1080, handling = 1188, nitro = 972 } },
+	-- プレミアムカー(ジェムで購入)。性能の上限(MAX時のPI)は同じクラスの無課金車と同じ。違うのは見た目だけ
+	NeonCruiser = { name = "ネオンクルーザー", class = "C", kind = "プレミアム/バランス型", base = { speed = 310, accel = 310, handling = 310, nitro = 310 }, max = { speed = 500, accel = 500, handling = 500, nitro = 500 } },
+	PhantomGT = { name = "ファントムGT", class = "A", kind = "プレミアム/最高速型", base = { speed = 650, accel = 620, handling = 600, nitro = 610 }, max = { speed = 840, accel = 810, handling = 790, nitro = 800 } },
+	ZenithHyper = { name = "ゼニスハイパー", class = "SS", kind = "プレミアム/加速型", base = { speed = 890, accel = 940, handling = 880, nitro = 890 }, max = { speed = 1070, accel = 1120, handling = 1060, nitro = 1070 } },
 } :: { [string]: CarDef }
 
 CarConfig.DefaultCarId = "MiniPop"
@@ -142,13 +146,24 @@ CarConfig.Order = {
 	"GTBlaze", "SliderFR",
 	"VeloceV8", "BoltEVS",
 	"AstraV12", "ProtoLMP",
+	"NeonCruiser", "PhantomGT", "ZenithHyper",
 }
 
 -- コイン以外で手に入る車(それ以外はショップでコイン購入)
 CarConfig.Acquire = {
 	MiniPop = "starter",
 	CityRunner = "login",
+	NeonCruiser = "gems",
+	PhantomGT = "gems",
+	ZenithHyper = "gems",
 } :: { [string]: string }
+
+-- プレミアムカーのジェム価格(Sheet「課金商品」のプレミアムカー C 400 / A 1,200 / SS 3,000)
+CarConfig.GemPrices = {
+	NeonCruiser = 400,
+	PhantomGT = 1200,
+	ZenithHyper = 3000,
+} :: { [string]: number }
 
 -- 塗装の色(ガレージで選べる。番号で保存する)
 CarConfig.Paints = {

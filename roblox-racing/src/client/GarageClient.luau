@@ -229,14 +229,15 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 	for i, tab in {
 		{ id = "tune", label = "チューン" },
 		{ id = "cars", label = "車" },
+		{ id = "look", label = "見た目" },
 		{ id = "missions", label = "ミッション" },
 		{ id = "season", label = "シーズン" },
 		{ id = "shop", label = "ショップ" },
 	} do
 		tabButtons[tab.id] = button(panel, {
 			Name = "Tab_" .. tab.id,
-			Position = UDim2.fromScale(0.05 + (i - 1) * 0.182, 0.025),
-			Size = UDim2.fromScale(0.172, 0.055),
+			Position = UDim2.fromScale(0.05 + (i - 1) * 0.152, 0.025),
+			Size = UDim2.fromScale(0.145, 0.055),
 			BackgroundColor3 = COLORS.row,
 			Text = tab.label,
 		})
@@ -719,6 +720,21 @@ function GarageClient._renderCars(self: GarageClient, state: { [string]: any })
 					self:_showToast("レースでコインを貯めよう", COLORS.coin, 2)
 				end
 			end
+		elseif entry.status == "gems" then
+			-- プレミアムカー(ジェムで購入)
+			local affordable = state.gems >= entry.gemPrice
+			if self.pendingBuy == entry.id and os.clock() - self.pendingBuyAt <= 3 then
+				label, color = "もう一度押して購入", COLORS.star
+			else
+				label, color = ("%s ジェム"):format(formatNumber(entry.gemPrice)), if affordable then COLORS.gem else COLORS.disabled
+			end
+			action = function()
+				if affordable then
+					self:_buy(entry)
+				else
+					self:_showToast(("ジェムがあと %d 足りません(ショップで買えます)"):format(entry.gemPrice - state.gems), COLORS.gem, 2)
+				end
+			end
 		elseif entry.status == "locked" then
 			label = "ロック中"
 		else
@@ -839,6 +855,77 @@ function GarageClient._renderMissions(self: GarageClient, state: { [string]: any
 		Font = Enum.Font.GothamMedium,
 		Text = "今週のランキングはスタート地点の看板で見られます(毎週月曜にリセット)",
 	})
+end
+
+-- ===== 見た目(ラッピング・ホイール) =====
+
+function GarageClient._renderLook(self: GarageClient, state: { [string]: any })
+	local cosmetics = state.cosmetics
+	if not cosmetics then
+		return
+	end
+	local content = self.content
+	local list = Instance.new("ScrollingFrame")
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Size = UDim2.fromScale(1, 1)
+	list.ScrollBarThickness = 6
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+	local function section(title: string)
+		local l = text(list, { Size = UDim2.new(1, -10, 0, 26), TextColor3 = COLORS.star, Text = title })
+		l.LayoutOrder = nextOrder()
+	end
+	local function itemRow(kind: string, item: { [string]: any }, description: string)
+		local label, color, request
+		if item.equipped then
+			label, color, request = "外す", COLORS.disabled, { action = "EquipCosmetic", type = kind, id = "" }
+		elseif item.owned then
+			label, color, request = "付ける", COLORS.barFill, { action = "EquipCosmetic", type = kind, id = item.id }
+		else
+			local affordable = state.gems >= item.gems
+			label = ("%s ジェム"):format(formatNumber(item.gems))
+			color = if affordable then COLORS.gem else COLORS.disabled
+			request = if affordable then { action = "BuyCosmetic", type = kind, id = item.id } else nil
+		end
+		self:_shopRow(list, nextOrder(), item.name .. (if item.equipped then "(装着中)" else ""), description, label, color, function()
+			if not request then
+				self:_showToast(("ジェムがあと %d 足りません(ショップで買えます)"):format(item.gems - state.gems), COLORS.gem, 2)
+				return
+			end
+			local after = self:_call(request)
+			if after then
+				self:_showToast(if request.action == "BuyCosmetic" then item.name .. " を手に入れて付けました" else "付け替えました", COLORS.good, 2)
+			end
+		end, item.equipped)
+	end
+
+	local note = text(list, {
+		Size = UDim2.new(1, -10, 0, 22),
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = "見た目だけの変更です(性能は変わりません)。一度買えばどの車にも付けられます",
+	})
+	note.LayoutOrder = nextOrder()
+	section("ラッピング")
+	for _, wrap in cosmetics.wraps do
+		itemRow("wrap", wrap, "車体の模様")
+	end
+	section("ホイール")
+	for _, rim in cosmetics.rims do
+		itemRow("rim", rim, "ホイールの色")
+	end
 end
 
 -- ===== シーズンパス =====
@@ -1269,6 +1356,9 @@ function GarageClient._render(self: GarageClient)
 		return
 	elseif self.tab == "season" then
 		self:_renderSeason(state)
+		return
+	elseif self.tab == "look" then
+		self:_renderLook(state)
 		return
 	end
 

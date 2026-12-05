@@ -135,6 +135,36 @@ CarStyles.Styles = {
 		widebody = true,
 		diffuser = true,
 	},
+	-- プレミアムカー: ネオンの光と専用の形
+	NeonCruiser = {
+		cabin = { z = 0.6, len = 3.2, h = 1.2, w = 4.8, front = 2.4, rear = 2.2 },
+		accent = Color3.fromRGB(20, 20, 30),
+		neon = Color3.fromRGB(255, 60, 200),
+		spoiler = "wing",
+		skirts = true,
+		diffuser = true,
+	},
+	PhantomGT = {
+		cabin = { z = 1.0, len = 2.6, h = 1.05, w = 4.4, front = 2.6, rear = 2.6 },
+		accent = Color3.fromRGB(15, 15, 20),
+		neon = Color3.fromRGB(150, 90, 255),
+		spoiler = "big",
+		splitter = true,
+		sideIntakes = true,
+		widebody = true,
+		stripe = true,
+	},
+	ZenithHyper = {
+		cabin = { z = 0.0, len = 2.2, h = 0.95, w = 4.0, front = 2.9, rear = 2.8 },
+		accent = Color3.fromRGB(10, 10, 15),
+		neon = Color3.fromRGB(255, 200, 40),
+		spoiler = "big",
+		splitter = true,
+		sideIntakes = true,
+		diffuser = true,
+		fin = true,
+		skirts = true,
+	},
 	-- AIの車(セダン型)
 	AI = {
 		cabin = { z = 0.4, len = 3.4, h = 1.4, w = 5.0, front = 2.0, rear = 1.6 },

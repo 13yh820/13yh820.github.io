@@ -26,6 +26,8 @@ export type OwnedCar = {
 	stars: number,
 	nickname: string,
 	paint: number,
+	wrap: string?, -- 付けているラッピング(""またはnilでなし)
+	rim: string?, -- ホイールの色(""またはnilで標準)
 }
 
 export type PlayerData = {
@@ -60,6 +62,8 @@ export type PlayerData = {
 	-- シーズンパス(id が今のシーズンと違えば作り直す)
 	season: { id: number, xp: number, premium: boolean, claimedFree: { [string]: boolean }, claimedPremium: { [string]: boolean } },
 	ownedPaints: { [string]: boolean }, -- 限定塗装(番号を文字列で)
+	ownedWraps: { [string]: boolean }, -- 買ったラッピング(どの車にも付けられる)
+	ownedRims: { [string]: boolean },
 }
 
 local DataService = {}
@@ -77,6 +81,8 @@ local function newCar(): OwnedCar
 		stars = 0,
 		nickname = "",
 		paint = 1,
+		wrap = "",
+		rim = "",
 	}
 end
 
@@ -110,6 +116,8 @@ local function defaultData(): PlayerData
 		bestLaps = {},
 		season = { id = 0, xp = 0, premium = false, claimedFree = {}, claimedPremium = {} },
 		ownedPaints = {},
+		ownedWraps = {},
+		ownedRims = {},
 	}
 end
 

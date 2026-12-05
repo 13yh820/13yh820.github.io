@@ -15,6 +15,7 @@ local VehicleEffects = {}
 
 type WheelVisual = {
 	part: BasePart,
+	rim: BasePart?, -- ホイールの色(タイヤと一緒に動かす)
 	offset: Vector3,
 	front: boolean,
 	spin: number,
@@ -51,6 +52,7 @@ local function createCarVisual(model: Model): CarVisual?
 		if part:IsA("BasePart") and index and tuning.wheelOffsets[index] then
 			table.insert(wheels, {
 				part = part,
+				rim = part:FindFirstChild("Rim") :: BasePart?,
 				offset = tuning.wheelOffsets[index],
 				front = index <= 2,
 				spin = 0,
@@ -90,10 +92,14 @@ local function updateWheels(car: CarVisual, dt: number, steer: number?)
 
 		local yaw = if wheel.front then steerAngle else 0
 		-- 円柱の軸は X 方向。回転は X 軸まわり(前進でタイヤが前に転がる向き)
-		wheel.part.CFrame = cf
+		local wheelCFrame = cf
 			* CFrame.new(wheel.offset - Vector3.new(0, wheel.height, 0))
 			* CFrame.Angles(0, yaw, 0)
 			* CFrame.Angles(-wheel.spin, 0, 0)
+		wheel.part.CFrame = wheelCFrame
+		if wheel.rim then
+			wheel.rim.CFrame = wheelCFrame
+		end
 	end
 end
 

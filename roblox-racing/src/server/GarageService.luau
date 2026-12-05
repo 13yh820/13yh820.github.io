@@ -17,6 +17,7 @@ local MonetizationService = require(script.Parent:WaitForChild("MonetizationServ
 local MissionService = require(script.Parent:WaitForChild("MissionService"))
 local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
 local Seasons = require(Shared:WaitForChild("Seasons"))
+local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 
 local NAME_MAX_LENGTH = 16
 local MIN_CALL_INTERVAL = 0.1
@@ -73,6 +74,7 @@ type ShopEntry = {
 	maxPi: number,
 	stars: number,
 	price: number?,
+	gemPrice: number?, -- プレミアムカーのジェム価格
 	status: string, -- "selected" | "owned" | "buy" | "locked" | "login" | "starter"
 	lockText: string?,
 }
@@ -109,7 +111,13 @@ local function buildShop(data: DataService.PlayerData): { ShopEntry }
 		elseif CarConfig.Acquire[carId] == "starter" then
 			entry.status = "starter"
 		else
-			entry.price = Balance.CarPrice(def.class)
+			-- コインの車もプレミアムカーも、クラスの解放条件は同じ(課金で先のクラスへ飛ばない)
+			if CarConfig.Acquire[carId] == "gems" then
+				entry.status = "gems"
+				entry.gemPrice = CarConfig.GemPrices[carId]
+			else
+				entry.price = Balance.CarPrice(def.class)
+			end
 			local need = Balance.Classes[def.class].unlockPi
 			if best < need then
 				entry.status = "locked"
@@ -159,6 +167,29 @@ function GarageService.BuildState(player: Player, data: DataService.PlayerData):
 		bestLaps = table.clone(data.bestLaps),
 		season = SeasonService.BuildState(data),
 		ownedPaints = table.clone(data.ownedPaints),
+		cosmetics = (function()
+			local wraps, rims = {}, {}
+			for _, wrap in Cosmetics.Wraps do
+				table.insert(wraps, {
+					id = wrap.id,
+					name = wrap.name,
+					gems = wrap.gems,
+					owned = data.ownedWraps[wrap.id] == true,
+					equipped = owned.wrap == wrap.id,
+				})
+			end
+			for _, rim in Cosmetics.Rims do
+				table.insert(rims, {
+					id = rim.id,
+					name = rim.name,
+					gems = rim.gems,
+					color = rim.color,
+					owned = data.ownedRims[rim.id] == true,
+					equipped = owned.rim == rim.id,
+				})
+			end
+			return { wraps = wraps, rims = rims }
+		end)(),
 		car = {
 			id = carId,
 			name = def.name,
@@ -333,13 +364,18 @@ local function handle(player: Player, request: any): Result
 					entry = e
 				end
 			end
-			if not entry or entry.status ~= "buy" or not entry.price then
+			if entry and entry.status == "gems" and entry.gemPrice then
+				if data.gems < entry.gemPrice then
+					return { ok = false, error = ("ジェムがあと %d 足りません"):format(entry.gemPrice - data.gems) }
+				end
+				data.gems -= entry.gemPrice
+			elseif not entry or entry.status ~= "buy" or not entry.price then
 				return { ok = false, error = (entry and entry.lockText) or "この車はまだ買えません" }
-			end
-			if data.coins < entry.price then
+			elseif data.coins < entry.price then
 				return { ok = false, error = ("コインがあと %d 足りません"):format(entry.price - data.coins) }
+			else
+				data.coins -= entry.price
 			end
-			data.coins -= entry.price
 			data.cars[carId] = DataService.NewCar()
 			if data.flags.firstCarPurchase ~= true then
 				data.flags.firstCarPurchase = true
@@ -364,6 +400,39 @@ local function handle(player: Player, request: any): Result
 			return { ok = false, error = err }
 		end
 		SeasonService.AddXp(player, Seasons.XpPerMission)
+	elseif action == "BuyCosmetic" or action == "EquipCosmetic" then
+		-- ラッピング・ホイール(type = "wrap" | "rim")。付け替えると車をその場で作り直す
+		local kind, id = request.type, request.id
+		if (kind ~= "wrap" and kind ~= "rim") or type(id) ~= "string" then
+			return { ok = false, error = "不正な商品です" }
+		end
+		local def = if kind == "wrap" then Cosmetics.FindWrap(id) else Cosmetics.FindRim(id)
+		local ownedSet = if kind == "wrap" then data.ownedWraps else data.ownedRims
+		if action == "BuyCosmetic" then
+			if not def then
+				return { ok = false, error = "不正な商品です" }
+			end
+			if ownedSet[id] then
+				return { ok = false, error = "すでに持っています" }
+			end
+			if data.gems < def.gems then
+				return { ok = false, error = ("ジェムがあと %d 足りません"):format(def.gems - data.gems) }
+			end
+			data.gems -= def.gems
+			ownedSet[id] = true
+		elseif id ~= "" and (not def or not ownedSet[id]) then
+			return { ok = false, error = "まだ持っていません" }
+		end
+		if RaceService.IsRacing(player) then
+			return { ok = false, error = "レース中は付け替えられません" }
+		end
+		-- 買ったらそのまま付ける。"" なら外す
+		if kind == "wrap" then
+			owned.wrap = id
+		else
+			owned.rim = id
+		end
+		CarService.RespawnCar(player)
 	elseif action == "ClaimSeason" then
 		if type(request.tier) ~= "number" or type(request.track) ~= "string" then
 			return { ok = false, error = "不正な報酬です" }

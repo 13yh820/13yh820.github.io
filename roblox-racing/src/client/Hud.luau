@@ -110,7 +110,10 @@ function Hud.Update(self: Hud, telemetry: any)
 		elseif telemetry.nitro >= 0.999 then Color3.fromRGB(120, 255, 200)
 		else Color3.fromRGB(70, 170, 255)
 
-	if telemetry.drifting then
+	if telemetry.slipstream and not telemetry.drifting then
+		self.driftLabel.Visible = true
+		self.driftLabel.Text = "SLIPSTREAM"
+	elseif telemetry.drifting then
 		self.driftLabel.Visible = true
 		self.driftLabel.Text = ("DRIFT %.1fs  %d°"):format(telemetry.driftTime, math.floor(math.abs(telemetry.driftAngle)))
 	else
