@@ -26,7 +26,8 @@ roblox-ihen-danchi/
    │  ├─ DailyMissions.luau      … ModuleScript：毎日入れ替わるミッション
    │  ├─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
    │  ├─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
-   │  └─ Events.luau             … ModuleScript：期間限定イベントの予定と効果
+   │  ├─ Events.luau             … ModuleScript：期間限定イベントの予定と効果
+   │  └─ Pets.luau               … ModuleScript：ペットの一覧と仲間になる条件
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -52,10 +53,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `LoginBonus`（`LoginBonus.luau`）
    - **ModuleScript** … 名前 `FriendInvite`（`FriendInvite.luau`）
    - **ModuleScript** … 名前 `Events`（`Events.luau`）
+   - **ModuleScript** … 名前 `Pets`（`Pets.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events`、`Pets` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -318,6 +320,25 @@ DataStore を使うには、次の2つが必要です。
 
 ### Studio で試す
 `Events.FORCE = "winter"` にすると、日付に関係なく開催中になります。**公開前に `""` に戻してください。**
+
+## ペット
+タイトル画面の「ペット」から、いっしょに廊下を歩くペットを選べます。プレイヤーの右ななめ前を歩き、正しい道を選ぶとぴょんと跳ねます。
+
+- **見た目だけ** で、異変を教えたりはしません（ゲームの公平さを保つため）
+- 全部の階で同じようについてくるので、異変と見分けがつかなくなることはありません
+- 形は Part の組み合わせで、画像や音のアップロードは不要です
+- ペットは本人の画面だけに表示されます（1人用のゲームなので）
+
+| ペット | 仲間になる条件 |
+|---|---|
+| くろねこ | 最初から（はじめて遊ぶ人は最初から連れています） |
+| しばいぬ | 実績「外の空気」（1回クリア） |
+| ふくろう（飛ぶ） | 実績「異変ハンター」（異変を10種類） |
+| きんぎょ（金魚鉢ごと浮かぶ） | 実績「皆勤賞」（7日連続ログイン） |
+| ゆきうさぎ | 実績「お祭り好き」（イベント達成） |
+
+条件を満たすと「新しいペット」の通知が出ます。連れているペットは保存されます。
+ペットを増やすときは、`Pets.luau` の `LIST` に1行足し、`UI.client.luau` の `PET_SHAPES` に同じIDで形を書きます。
 
 ## アイコンとサムネイル
 

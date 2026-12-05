@@ -229,7 +229,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.048)
+	b.Size = UDim2.fromScale(0.75, 0.044)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -266,13 +266,14 @@ local function makeButton(name: string, text: string, y: number): TextButton
 end
 
 local startButton = makeButton("Start", "はじめる", 0.495)
-local howButton = makeButton("HowTo", "あそびかた", 0.551)
-local dailyButton = makeButton("Daily", "デイリーミッション", 0.607)
-local rankButton = makeButton("Ranking", "ランキング", 0.663)
-local shopButton = makeButton("Shop", "ショップ", 0.719)
-local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.775)
-local achButton = makeButton("Achievements", "実績", 0.831)
-local settingsButton = makeButton("Settings", "設定", 0.887)
+local howButton = makeButton("HowTo", "あそびかた", 0.545)
+local dailyButton = makeButton("Daily", "デイリーミッション", 0.595)
+local rankButton = makeButton("Ranking", "ランキング", 0.645)
+local shopButton = makeButton("Shop", "ショップ", 0.695)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.745)
+local achButton = makeButton("Achievements", "実績", 0.795)
+local petButton = makeButton("Pets", "ペット", 0.845)
+local settingsButton = makeButton("Settings", "設定", 0.895)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
@@ -1464,6 +1465,298 @@ eventBanner.Activated:Connect(function()
 	openPanel(eventPanel)
 end)
 
+---------------------------------------------------------------- ペット
+-- 形はすべて Part の組み合わせ。原点＝足もとの中心、-Z が前。
+local PET_SHAPES = {}
+local function petPart(model: Model, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, ball: boolean?): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if ball then
+		p.Shape = Enum.PartType.Ball
+	end
+	p:SetAttribute("Offset", offset)
+	p.Parent = model
+	return p
+end
+local function v(x, y, z)
+	return CFrame.new(x, y, z)
+end
+local function eyes(model, y, z, dx, size, color, material)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(model, Vector3.new(size, size, size), v(sx * dx, y, z), color, material or Enum.Material.Neon, true)
+	end
+end
+
+PET_SHAPES.cat = { fly = false, build = function(m)
+	local black = Color3.fromRGB(22, 22, 26)
+	petPart(m, Vector3.new(0.6, 0.55, 1.1), v(0, 0.6, 0), black)
+	petPart(m, Vector3.new(0.62, 0.62, 0.62), v(0, 1.05, -0.62), black, nil, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.14, 0.26, 0.14), v(sx * 0.18, 1.4, -0.62) * CFrame.Angles(0, 0, sx * -0.3), black)
+		for _, z in ipairs({ -0.4, 0.4 }) do
+			petPart(m, Vector3.new(0.15, 0.4, 0.15), v(sx * 0.2, 0.2, z), black)
+		end
+	end
+	petPart(m, Vector3.new(0.12, 0.12, 0.8), v(0, 1.0, 0.75) * CFrame.Angles(math.rad(50), 0, 0), black)
+	eyes(m, 1.1, -0.9, 0.13, 0.12, Color3.fromRGB(240, 220, 80))
+end }
+
+PET_SHAPES.shiba = { fly = false, build = function(m)
+	local tan = Color3.fromRGB(205, 130, 60)
+	local cream = Color3.fromRGB(245, 235, 215)
+	petPart(m, Vector3.new(0.7, 0.65, 1.3), v(0, 0.7, 0), tan)
+	petPart(m, Vector3.new(0.72, 0.66, 0.66), v(0, 1.2, -0.75), tan)
+	petPart(m, Vector3.new(0.4, 0.3, 0.35), v(0, 1.07, -1.2), cream)
+	petPart(m, Vector3.new(0.12, 0.1, 0.08), v(0, 1.18, -1.38), Color3.new(0, 0, 0))
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.2, 0.28, 0.12), v(sx * 0.22, 1.62, -0.72), tan)
+		for _, z in ipairs({ -0.45, 0.45 }) do
+			petPart(m, Vector3.new(0.18, 0.45, 0.18), v(sx * 0.22, 0.22, z), tan)
+		end
+	end
+	petPart(m, Vector3.new(0.35, 0.35, 0.35), v(0, 1.2, 0.65), cream, nil, true)
+	eyes(m, 1.3, -1.08, 0.16, 0.1, Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+end }
+
+PET_SHAPES.owl = { fly = true, build = function(m)
+	local brown = Color3.fromRGB(120, 90, 60)
+	petPart(m, Vector3.new(0.9, 1, 0.8), v(0, 0, 0), brown, nil, true)
+	petPart(m, Vector3.new(0.75, 0.75, 0.7), v(0, 0.6, -0.05), brown, nil, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.12, 0.6, 0.5), v(sx * 0.48, 0, 0.05), Color3.fromRGB(95, 70, 45))
+		petPart(m, Vector3.new(0.12, 0.22, 0.12), v(sx * 0.22, 1.0, -0.05), brown)
+		petPart(m, Vector3.new(0.3, 0.3, 0.3), v(sx * 0.17, 0.65, -0.33), Color3.fromRGB(245, 240, 225), Enum.Material.SmoothPlastic, true)
+		petPart(m, Vector3.new(0.13, 0.13, 0.13), v(sx * 0.17, 0.65, -0.47), Color3.fromRGB(255, 190, 40), Enum.Material.Neon, true)
+	end
+	petPart(m, Vector3.new(0.1, 0.14, 0.12), v(0, 0.5, -0.42), Color3.fromRGB(230, 170, 50))
+end }
+
+PET_SHAPES.goldfish = { fly = true, build = function(m)
+	local bowl = petPart(m, Vector3.new(1.3, 1.3, 1.3), v(0, 0, 0), Color3.fromRGB(190, 225, 255), Enum.Material.Glass, true)
+	bowl.Transparency = 0.7
+	local orange = Color3.fromRGB(255, 110, 40)
+	petPart(m, Vector3.new(0.3, 0.35, 0.55), v(0, 0, 0), orange, nil, true)
+	petPart(m, Vector3.new(0.06, 0.3, 0.25), v(0, 0, 0.35), orange)
+	eyes(m, 0.05, -0.2, 0.1, 0.06, Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+end }
+
+PET_SHAPES.snowbunny = { fly = false, build = function(m)
+	local white = Color3.fromRGB(245, 247, 252)
+	petPart(m, Vector3.new(0.8, 0.75, 0.9), v(0, 0.4, 0), white, Enum.Material.Snow, true)
+	petPart(m, Vector3.new(0.6, 0.6, 0.6), v(0, 0.95, -0.35), white, Enum.Material.Snow, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.14, 0.6, 0.1), v(sx * 0.13, 1.5, -0.3) * CFrame.Angles(0, 0, sx * -0.15), white, Enum.Material.Snow)
+	end
+	petPart(m, Vector3.new(0.25, 0.25, 0.25), v(0, 0.45, 0.45), white, Enum.Material.Snow, true)
+	eyes(m, 1.0, -0.62, 0.13, 0.09, Color3.fromRGB(220, 30, 40))
+end }
+
+local petModel: Model? = nil
+local petParts: { Part } = {}
+local petFly = false
+local petPos: Vector3? = nil
+local petLook = Vector3.new(0, 0, -1)
+local petHopUntil = 0
+local petClock = 0
+
+local function setPet(id: string)
+	if petModel then
+		petModel:Destroy()
+		petModel = nil
+	end
+	table.clear(petParts)
+	petPos = nil
+	local shape = PET_SHAPES[id]
+	if not shape then
+		return
+	end
+	local m = Instance.new("Model")
+	m.Name = "IhenDanchiPet"
+	shape.build(m)
+	for _, p in ipairs(m:GetChildren()) do
+		if p:IsA("BasePart") then
+			p.CastShadow = false
+			table.insert(petParts, p)
+		end
+	end
+	petFly = shape.fly
+	m.Parent = workspace
+	petModel = m
+end
+
+-- うれしいとき（正しい道を選んだ・クリア）にぴょんと跳ねる
+local function petHop(seconds: number)
+	petHopUntil = os.clock() + seconds
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	if not petModel then
+		return
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then
+		return
+	end
+	petClock += dt
+	local groundY = root.Position.Y - (hum.HipHeight + root.Size.Y / 2)
+	-- 右ななめ前に並んで歩く
+	local side = (root.CFrame * CFrame.new(2.4, 0, -0.6)).Position
+	local target = Vector3.new(side.X, groundY, side.Z)
+	if petFly then
+		target += Vector3.new(0, 2.6 + math.sin(petClock * 2) * 0.2, 0)
+	end
+	if not petPos or (petPos - target).Magnitude > 20 then
+		petPos = target -- 階を移ったときなどはすぐ横に
+	end
+	local old = petPos :: Vector3
+	local new = old:Lerp(target, 1 - math.exp(-dt * 6))
+	petPos = new
+	local move = Vector3.new(new.X - old.X, 0, new.Z - old.Z)
+	local speed = move.Magnitude / math.max(dt, 1e-3)
+	if speed > 0.5 then
+		petLook = move.Unit
+	else
+		local lv = root.CFrame.LookVector
+		petLook = Vector3.new(lv.X, 0, lv.Z).Unit
+	end
+	local y = 0
+	if not petFly and speed > 2 then
+		y = math.abs(math.sin(petClock * 12)) * 0.18 -- 歩くときの小さな上下
+	end
+	if os.clock() < petHopUntil then
+		y += math.abs(math.sin(petClock * 9)) * 0.9
+	end
+	local base = CFrame.lookAt(new, new + petLook) + Vector3.new(0, y, 0)
+	for _, p in ipairs(petParts) do
+		p.CFrame = base * (p:GetAttribute("Offset") :: CFrame)
+	end
+end)
+
+player:GetAttributeChangedSignal("Pet"):Connect(function()
+	setPet(player:GetAttribute("Pet") or "")
+end)
+setPet(player:GetAttribute("Pet") or "")
+
+-- ペット一覧のパネル
+local petList = decodeAttr(remote, "PetList", {})
+local petPanel = newPanel("PetPanel", "ペット")
+label(petPanel, {
+	Position = UDim2.fromScale(0.07, 0.15),
+	Size = UDim2.fromScale(0.86, 0.045),
+	Font = Enum.Font.Gotham,
+	Text = "いっしょに廊下を歩いてくれます。見た目だけで、異変は教えてくれません。",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
+local petScroll = Instance.new("ScrollingFrame")
+petScroll.BackgroundTransparency = 1
+petScroll.BorderSizePixel = 0
+petScroll.Position = UDim2.fromScale(0.07, 0.22)
+petScroll.Size = UDim2.fromScale(0.86, 0.6)
+petScroll.ScrollBarThickness = 6
+petScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+petScroll.CanvasSize = UDim2.new()
+petScroll.ZIndex = 6
+petScroll.Parent = petPanel
+local petLayout = Instance.new("UIListLayout")
+petLayout.SortOrder = Enum.SortOrder.LayoutOrder
+petLayout.Padding = UDim.new(0, 6)
+petLayout.Parent = petScroll
+
+local petRows = {}
+local function addPetRow(order: number, id: string, name: string, desc: string)
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, -10, 0, 50)
+	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BorderSizePixel = 0
+	row.ZIndex = 7
+	row.Parent = petScroll
+	local nameLabel = label(row, {
+		Position = UDim2.new(0, 10, 0, 5),
+		Size = UDim2.new(1, -150, 0, 22),
+		Text = name,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 8,
+	})
+	local descLabel = label(row, {
+		Position = UDim2.new(0, 10, 0, 29),
+		Size = UDim2.new(1, -150, 0, 16),
+		Font = Enum.Font.Gotham,
+		Text = desc,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 8,
+	})
+	local button = smallButton(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -8, 0.5, 0),
+		Size = UDim2.new(0, 128, 0, 36),
+		Text = "",
+		ZIndex = 8,
+	})
+	button.Activated:Connect(function()
+		local r = petRows[id]
+		if r.unlocked and player:GetAttribute("Pet") ~= id then
+			remote:FireServer("equipPet", id)
+		end
+	end)
+	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, unlocked = false }
+end
+addPetRow(0, "", "連れて行かない", "ひとりで見回る")
+for i, def in ipairs(petList) do
+	addPetRow(i, def.id, def.name, def.desc)
+end
+
+local knownPets: { [string]: boolean }? = nil -- 新しく仲間になったペットの通知用
+local function updatePets()
+	local got = decodeAttr(player, "Achievements", {})
+	local current = player:GetAttribute("Pet") or ""
+	local unlockedNow = {}
+	for _, def in ipairs(petList) do
+		local r = petRows[def.id]
+		r.unlocked = def.requires == nil or got[def.requires] ~= nil
+		unlockedNow[def.id] = r.unlocked
+		r.name.Text = if r.unlocked then def.name else "？？？"
+		r.desc.Text = if r.unlocked then def.desc else ("条件：%s"):format(def.requiresText)
+		r.name.TextColor3 = if r.unlocked then WHITE else DIM
+	end
+	petRows[""].unlocked = true
+	for id, r in pairs(petRows) do
+		local equipped = id == current
+		r.button.Text = if equipped then "連れている" elseif r.unlocked then (if id == "" then "外す" else "連れて行く") else "まだ"
+		r.button.BackgroundColor3 = if equipped then Color3.fromRGB(110, 90, 40) elseif r.unlocked then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
+		r.button.AutoButtonColor = r.unlocked and not equipped
+		r.row.BackgroundColor3 = if equipped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
+	end
+	-- 読み込み後に新しく仲間になったペットを知らせる（最初の読み込みでは出さない）
+	if player:GetAttribute("Achievements") ~= nil then
+		if knownPets then
+			for _, def in ipairs(petList) do
+				if unlockedNow[def.id] and not knownPets[def.id] then
+					showToast({ header = "♪ 新しいペット", name = def.name .. "が仲間になった", desc = "タイトル画面の「ペット」から連れて行けます" })
+				end
+			end
+		end
+		knownPets = unlockedNow
+	end
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "Achievements" or name == "Pet" then
+		updatePets()
+	end
+end)
+updatePets()
+
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
 local function setFlashlight(on: boolean)
@@ -1989,6 +2282,9 @@ end)
 dailyButton.Activated:Connect(function()
 	openPanel(dailyPanel)
 end)
+petButton.Activated:Connect(function()
+	openPanel(petPanel)
+end)
 achButton.Activated:Connect(function()
 	openPanel(achPanel)
 end)
@@ -2036,6 +2332,9 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		task.delay(0.6, function()
 			tween(fade, 1.2, { BackgroundTransparency = 1 })
 		end)
+		if data.correct then
+			task.delay(1.2, petHop, 1)
+		end
 	elseif action == "achievement" then
 		showToast(data)
 	elseif action == "loginClaimed" then
@@ -2057,6 +2356,7 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		end)
 		task.delay(4.5, showTitle)
 	elseif action == "clear" then
+		petHop(4)
 		playBgm("clear")
 		fade.BackgroundColor3 = Color3.new(1, 1, 1)
 		tween(fade, 1.5, { BackgroundTransparency = 0 })

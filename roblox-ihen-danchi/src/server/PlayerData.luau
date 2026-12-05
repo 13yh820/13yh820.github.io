@@ -8,7 +8,8 @@
 --     daily = { day = 日付番号, progress = { ... }, done = { ... }, rewarded = false },
 --     login = { lastDay = 日付番号, streak = 連続日数, total = 合計日数 },
 --     invite = { rewarded = { "招待で来たフレンドのUserId", ... }, welcomed = true },
---     events = { winter = { progress = 12, rewarded = false } } }
+--     events = { winter = { progress = 12, rewarded = false } },
+--     pet = "cat"（連れて行くペット。"" なら連れて行かない、nil ならまだ選んでいない） }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
@@ -101,7 +102,7 @@ end
 function PlayerData.load(player: Player)
 	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
 		achievements = {}, stats = {}, daily = nil, login = nil,
-		invite = { rewarded = {}, welcomed = false }, events = {}, isNew = false, loaded = true }
+		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, isNew = false, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -125,6 +126,7 @@ function PlayerData.load(player: Player)
 					data.invite = { rewarded = saved.invite.rewarded, welcomed = saved.invite.welcomed == true }
 				end
 				data.events = if type(saved.events) == "table" then saved.events else {}
+				data.pet = if type(saved.pet) == "string" then saved.pet else nil
 			elseif saved == nil then
 				data.isNew = true -- 保存データがない＝はじめて遊ぶ人
 			end
@@ -164,6 +166,7 @@ function PlayerData.save(player: Player): boolean
 		login = data.login,
 		invite = data.invite,
 		events = data.events,
+		pet = data.pet,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()

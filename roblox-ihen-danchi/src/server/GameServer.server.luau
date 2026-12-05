@@ -24,6 +24,7 @@ local DailyMissions = require(script.Parent.DailyMissions)
 local LoginBonus = require(script.Parent.LoginBonus)
 local FriendInvite = require(script.Parent.FriendInvite)
 local Events = require(script.Parent.Events)
+local Pets = require(script.Parent.Pets)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -707,6 +708,7 @@ DailyMissions.init(remote)
 LoginBonus.init(remote)
 FriendInvite.init(remote)
 Events.init(remote)
+Pets.init(remote)
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do
@@ -728,6 +730,7 @@ local function onPlayer(player: Player)
 		LoginBonus.publish(player)
 		FriendInvite.onLoaded(player)
 		Events.publishPlayer(player)
+		Pets.publish(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
@@ -756,6 +759,10 @@ remote.OnServerEvent:Connect(function(player, action, value)
 			data.settings = clean
 			PlayerData.markDirty(player)
 		end
+		return
+	end
+	if action == "equipPet" then
+		Pets.equip(player, value)
 		return
 	end
 	if action == "claimLogin" then
