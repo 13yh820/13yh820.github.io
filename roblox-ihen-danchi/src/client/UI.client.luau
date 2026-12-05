@@ -569,6 +569,42 @@ local shopPanel = newPanel("ShopPanel", "ショップ")
 local shopRows = {}
 local updateShop: () -> ()
 
+-- 「アイテム」と「ペット」のタブ。中身はそれぞれのページ（パネルと同じ大きさの透明な枠）に入れる
+local function shopPage(name: string): Frame
+	local f = Instance.new("Frame")
+	f.Name = name
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.fromScale(1, 1)
+	f.ZIndex = 6
+	f.Parent = shopPanel
+	return f
+end
+local itemPage = shopPage("Items")
+local petPage = shopPage("PetsPage")
+petPage.Visible = false
+local shopTabs = {}
+local function selectShopTab(name: string)
+	itemPage.Visible = name == "items"
+	petPage.Visible = name == "pets"
+	for key, b in pairs(shopTabs) do
+		b.BackgroundColor3 = if key == name then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
+	end
+end
+for i, t in ipairs({ { "items", "アイテム" }, { "pets", "ペット" } }) do
+	local b = smallButton(shopPanel, {
+		Name = "Tab_" .. t[1],
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.93 - (2 - i) * 0.19, 0.065),
+		Size = UDim2.fromScale(0.18, 0.075),
+		Text = t[2],
+	})
+	b.Activated:Connect(function()
+		selectShopTab(t[1])
+	end)
+	shopTabs[t[1]] = b
+end
+selectShopTab("items")
+
 local function addShopRow(item, kind: "pass" | "product", index: number)
 	local row = Instance.new("Frame")
 	row.Name = item.key
@@ -578,11 +614,11 @@ local function addShopRow(item, kind: "pass" | "product", index: number)
 	row.Position = UDim2.fromScale(0.07, 0.17 + (index - 1) * 0.14)
 	row.Size = UDim2.fromScale(0.86, 0.125)
 	row.ZIndex = 6
-	row.Parent = shopPanel
+	row.Parent = if item.pet then petPage else itemPage
 	label(row, {
 		Position = UDim2.fromScale(0.03, 0.08),
 		Size = UDim2.fromScale(0.62, 0.45),
-		Text = item.name .. (if kind == "pass" then "　ゲームパス" else ""),
+		Text = (if item.pet then "ペット：" else "") .. item.name .. (if kind == "pass" then "　ゲームパス" else ""),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 7,
 	})
@@ -632,20 +668,20 @@ local function addShopRow(item, kind: "pass" | "product", index: number)
 end
 
 -- お守りの所持数と、使う／使わないの切り替え
-local charmInfo = label(shopPanel, {
+local charmInfo = label(itemPage, {
 	Position = UDim2.fromScale(0.07, 0.74),
 	Size = UDim2.fromScale(0.5, 0.06),
 	Font = Enum.Font.Gotham,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	ZIndex = 6,
 })
-local charmToggle = smallButton(shopPanel, {
+local charmToggle = smallButton(itemPage, {
 	Name = "CharmToggle",
 	AnchorPoint = Vector2.new(1, 0),
 	Position = UDim2.fromScale(0.93, 0.725),
 	Size = UDim2.fromScale(0.36, 0.08),
 })
-label(shopPanel, {
+label(itemPage, {
 	Position = UDim2.fromScale(0.07, 0.81),
 	Size = UDim2.fromScale(0.86, 0.04),
 	Font = Enum.Font.Gotham,
@@ -680,16 +716,30 @@ updateShop = function()
 end
 
 do
-	local i = 0
+	local i, j = 0, 0
 	for _, pass in ipairs(shopConfig.passes) do
-		i += 1
-		addShopRow(pass, "pass", i)
+		if pass.pet then
+			j += 1
+			addShopRow(pass, "pass", j)
+		else
+			i += 1
+			addShopRow(pass, "pass", i)
+		end
 	end
 	for _, product in ipairs(shopConfig.products) do
 		i += 1
 		addShopRow(product, "product", i)
 	end
 end
+label(petPage, {
+	Position = UDim2.fromScale(0.07, 0.74),
+	Size = UDim2.fromScale(0.86, 0.1),
+	Font = Enum.Font.Gotham,
+	Text = "買ったペットはすぐに連れて行きます。タイトル画面の「ペット」で入れ替えられます。\nペットは見た目だけで、異変は教えてくれません。",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
 player.AttributeChanged:Connect(function(name)
 	if name:sub(1, 5) == "Pass_" or name == "Charms" or name == "CharmEnabled" then
 		updateShop()
@@ -1557,6 +1607,44 @@ PET_SHAPES.snowbunny = { fly = false, build = function(m)
 	eyes(m, 1.0, -0.62, 0.13, 0.09, Color3.fromRGB(220, 30, 40))
 end }
 
+PET_SHAPES.bat = { fly = true, build = function(m)
+	local dark = Color3.fromRGB(35, 28, 40)
+	petPart(m, Vector3.new(0.55, 0.55, 0.55), v(0, 0, 0), dark, nil, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.12, 0.3, 0.12), v(sx * 0.15, 0.35, 0), dark)
+		-- 翼は「Wing」と名前を付けて、動きの処理で羽ばたかせる
+		local wing = petPart(m, Vector3.new(0.8, 0.05, 0.45), v(sx * 0.62, 0.05, 0), Color3.fromRGB(55, 40, 60))
+		wing.Name = if sx < 0 then "WingL" else "WingR"
+	end
+	eyes(m, 0.08, -0.25, 0.1, 0.08, Color3.fromRGB(255, 80, 70))
+end }
+
+PET_SHAPES.maneki = { fly = false, build = function(m)
+	local white = Color3.fromRGB(250, 248, 240)
+	petPart(m, Vector3.new(0.8, 0.8, 0.65), v(0, 0.45, 0), white)
+	petPart(m, Vector3.new(0.75, 0.65, 0.6), v(0, 1.15, -0.02), white)
+	petPart(m, Vector3.new(0.82, 0.1, 0.67), v(0, 0.85, 0), Color3.fromRGB(200, 30, 30))
+	petPart(m, Vector3.new(0.18, 0.18, 0.06), v(0, 0.72, -0.35), Color3.fromRGB(240, 200, 60), Enum.Material.Metal, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		petPart(m, Vector3.new(0.16, 0.22, 0.12), v(sx * 0.24, 1.55, -0.02), white)
+		petPart(m, Vector3.new(0.12, 0.06, 0.02), v(sx * 0.15, 1.2, -0.33), Color3.new(0, 0, 0))
+	end
+	-- 上げた右手
+	petPart(m, Vector3.new(0.2, 0.5, 0.2), v(0.45, 1.25, -0.1), white)
+	petPart(m, Vector3.new(0.6, 0.3, 0.05), v(0, 0.3, -0.34), Color3.fromRGB(240, 200, 60), Enum.Material.Metal)
+end }
+
+PET_SHAPES.jelly = { fly = true, build = function(m)
+	local pink = Color3.fromRGB(255, 160, 210)
+	local dome = petPart(m, Vector3.new(1, 1, 1), v(0, 0.25, 0), pink, Enum.Material.Neon, true)
+	dome.Transparency = 0.45
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local t = petPart(m, Vector3.new(0.06, 0.9, 0.06), v(math.cos(a) * 0.25, -0.35, math.sin(a) * 0.25), pink, Enum.Material.Neon)
+		t.Transparency = 0.35
+	end
+end }
+
 local petModel: Model? = nil
 local petParts: { Part } = {}
 local petFly = false
@@ -1635,8 +1723,15 @@ RunService.RenderStepped:Connect(function(dt)
 		y += math.abs(math.sin(petClock * 9)) * 0.9
 	end
 	local base = CFrame.lookAt(new, new + petLook) + Vector3.new(0, y, 0)
+	local flap = math.sin(petClock * 14) * 0.6
 	for _, p in ipairs(petParts) do
-		p.CFrame = base * (p:GetAttribute("Offset") :: CFrame)
+		local cf = base * (p:GetAttribute("Offset") :: CFrame)
+		if p.Name == "WingL" then
+			cf = base * CFrame.new(-0.25, 0.05, 0) * CFrame.Angles(0, 0, -flap) * CFrame.new(-0.37, 0, 0)
+		elseif p.Name == "WingR" then
+			cf = base * CFrame.new(0.25, 0.05, 0) * CFrame.Angles(0, 0, flap) * CFrame.new(0.37, 0, 0)
+		end
+		p.CFrame = cf
 	end
 end)
 
@@ -1708,6 +1803,10 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 		local r = petRows[id]
 		if r.unlocked and player:GetAttribute("Pet") ~= id then
 			remote:FireServer("equipPet", id)
+		elseif not r.unlocked and r.pass then
+			-- 買えるペット：ショップのペットのページを開く
+			openPanel(shopPanel)
+			selectShopTab("pets")
 		end
 	end)
 	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, unlocked = false }
@@ -1724,25 +1823,33 @@ local function updatePets()
 	local unlockedNow = {}
 	for _, def in ipairs(petList) do
 		local r = petRows[def.id]
-		r.unlocked = def.requires == nil or got[def.requires] ~= nil
+		if def.pass then
+			r.unlocked = player:GetAttribute("Pass_" .. def.pass) == true
+		else
+			r.unlocked = def.requires == nil or got[def.requires] ~= nil
+		end
+		r.pass = def.pass
 		unlockedNow[def.id] = r.unlocked
-		r.name.Text = if r.unlocked then def.name else "？？？"
+		r.name.Text = if r.unlocked or def.pass then def.name else "？？？"
 		r.desc.Text = if r.unlocked then def.desc else ("条件：%s"):format(def.requiresText)
 		r.name.TextColor3 = if r.unlocked then WHITE else DIM
 	end
 	petRows[""].unlocked = true
 	for id, r in pairs(petRows) do
 		local equipped = id == current
-		r.button.Text = if equipped then "連れている" elseif r.unlocked then (if id == "" then "外す" else "連れて行く") else "まだ"
+		r.button.Text = if equipped then "連れている" elseif r.unlocked then (if id == "" then "外す" else "連れて行く") elseif r.pass then "ショップへ" else "まだ"
 		r.button.BackgroundColor3 = if equipped then Color3.fromRGB(110, 90, 40) elseif r.unlocked then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
-		r.button.AutoButtonColor = r.unlocked and not equipped
+		r.button.AutoButtonColor = (r.unlocked or r.pass ~= nil) and not equipped
+		if r.pass and not r.unlocked then
+			r.button.BackgroundColor3 = Color3.fromRGB(60, 50, 30)
+		end
 		r.row.BackgroundColor3 = if equipped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
 	end
 	-- 読み込み後に新しく仲間になったペットを知らせる（最初の読み込みでは出さない）
 	if player:GetAttribute("Achievements") ~= nil then
 		if knownPets then
 			for _, def in ipairs(petList) do
-				if unlockedNow[def.id] and not knownPets[def.id] then
+				if unlockedNow[def.id] and not knownPets[def.id] and not def.pass then -- 買ったペットは連れて行くので通知しない
 					showToast({ header = "♪ 新しいペット", name = def.name .. "が仲間になった", desc = "タイトル画面の「ペット」から連れて行けます" })
 				end
 			end
@@ -1751,7 +1858,7 @@ local function updatePets()
 	end
 end
 player.AttributeChanged:Connect(function(name)
-	if name == "Achievements" or name == "Pet" then
+	if name == "Achievements" or name == "Pet" or name:sub(1, 9) == "Pass_pet_" then
 		updatePets()
 	end
 end)

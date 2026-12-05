@@ -709,6 +709,12 @@ LoginBonus.init(remote)
 FriendInvite.init(remote)
 Events.init(remote)
 Pets.init(remote)
+-- ペットのゲームパスを買ったら、すぐに連れて行く
+Shop.onPassPurchased = function(player, pass)
+	if pass.pet then
+		Pets.equip(player, pass.pet)
+	end
+end
 do
 	local list = {}
 	for _, a in ipairs(Anomalies.list) do

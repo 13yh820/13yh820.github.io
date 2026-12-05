@@ -27,6 +27,29 @@ Shop.PASSES = {
 		name = "異変図鑑",
 		desc = "見つけた異変の内容を、タイトル画面の図鑑で見返せる",
 	},
+
+	-- ペット（pet = Pets.luau のペットID）。買うとすぐに連れて行く
+	{
+		key = "pet_bat",
+		id = 0, -- ← ゲームパスID
+		pet = "bat",
+		name = "こうもり",
+		desc = "天井の近くをぱたぱた飛んでついてくる",
+	},
+	{
+		key = "pet_maneki",
+		id = 0, -- ← ゲームパスID
+		pet = "maneki",
+		name = "まねきねこ",
+		desc = "片手を上げて、いいことを招いてくれる（かもしれない）",
+	},
+	{
+		key = "pet_jelly",
+		id = 0, -- ← ゲームパスID
+		pet = "jelly",
+		name = "くらげ",
+		desc = "ほんのり光りながら、宙をただよう",
+	},
 }
 
 Shop.PRODUCTS = {
@@ -45,6 +68,9 @@ Shop.PRODUCTS = {
 		desc = "お守り3個のおトクなセット",
 	},
 }
+
+-- ゲームパスを買い終えたときに呼ばれる（GameServer で設定する）
+Shop.onPassPurchased = nil :: ((Player, any) -> ())?
 
 function Shop.hasPass(player: Player, key: string): boolean
 	return player:GetAttribute("Pass_" .. key) == true
@@ -109,7 +135,7 @@ function Shop.init(remote: RemoteEvent)
 	local function strip(list)
 		local out = {}
 		for _, item in ipairs(list) do
-			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc })
+			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet })
 		end
 		return out
 	end
@@ -127,6 +153,9 @@ function Shop.init(remote: RemoteEvent)
 		for _, pass in ipairs(Shop.PASSES) do
 			if pass.id == passId then
 				player:SetAttribute("Pass_" .. pass.key, true)
+				if Shop.onPassPurchased then
+					Shop.onPassPurchased(player, pass)
+				end
 			end
 		end
 	end)
