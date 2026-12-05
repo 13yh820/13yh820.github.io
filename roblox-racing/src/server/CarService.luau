@@ -68,15 +68,43 @@ local function prepareCharacter(character: Model)
 end
 
 -- 一定時間だけ他の車をすり抜ける(スタート直後・リスポーン直後)
+-- レースごとの衝突グループ。同じレースの車どうしだけが当たり、
+-- 別のレースの車や自由走行の車とはすり抜ける(同じコースで別々のレースが重なっても邪魔にならない)
+CarService.RaceGroupCount = 8
+local function raceGroupName(index: number): string
+	return "Race" .. index
+end
+
+-- すり抜けが終わったあとに戻す衝突グループ
+local function baseGroup(chassis: BasePart): string
+	return chassis:GetAttribute("BaseGroup") :: string? or "Car"
+end
+
+-- 一定時間だけ他の車をすり抜ける(スタート直後・リスポーン直後)
 function CarService.SetGhost(chassis: BasePart, seconds: number)
 	chassis.CollisionGroup = "CarGhost"
 	local token = (chassis:GetAttribute("GhostToken") :: number? or 0) + 1
 	chassis:SetAttribute("GhostToken", token)
 	task.delay(seconds, function()
 		if chassis.Parent and chassis:GetAttribute("GhostToken") == token then
-			chassis.CollisionGroup = "Car"
+			chassis.CollisionGroup = baseGroup(chassis)
 		end
 	end)
+end
+
+-- 車をレースの衝突グループに入れる(nil で自由走行に戻す)。
+-- モデルの RaceId 属性はクライアントが「自分のレース以外の車を薄く表示する」のに使う
+function CarService.SetRaceGroup(model: Model, index: number?)
+	local chassis = model.PrimaryPart
+	if not chassis then
+		return
+	end
+	local group = if index then raceGroupName(index) else "Car"
+	chassis:SetAttribute("BaseGroup", group)
+	if chassis.CollisionGroup ~= "CarGhost" then
+		chassis.CollisionGroup = group
+	end
+	model:SetAttribute("RaceId", index)
 end
 
 function CarService.GetCar(player: Player): Model?
@@ -142,6 +170,7 @@ function CarService.ApplyLook(player: Player, paint: number, nickname: string)
 	for _, part in record.model:GetDescendants() do
 		if part:IsA("BasePart") and part:GetAttribute("Paint") == true then
 			part.Color = entry.color
+			part.Material = entry.material or Enum.Material.SmoothPlastic
 		end
 	end
 	record.model:SetAttribute("Nickname", nickname)
@@ -202,6 +231,7 @@ local function spawnCar(player: Player, character: Model, atCFrame: CFrame?)
 		carId = carId,
 		stats = stats,
 		color = paint.color,
+		paintMaterial = paint.material,
 		withSeat = true,
 	})
 	if owned.nickname ~= "" then
@@ -315,6 +345,15 @@ function CarService.Start()
 	PhysicsService:RegisterCollisionGroup("CarGhost")
 	PhysicsService:CollisionGroupSetCollidable("Car", "CarGhost", false)
 	PhysicsService:CollisionGroupSetCollidable("CarGhost", "CarGhost", false)
+	for i = 1, CarService.RaceGroupCount do
+		local name = raceGroupName(i)
+		PhysicsService:RegisterCollisionGroup(name)
+		PhysicsService:CollisionGroupSetCollidable(name, "Car", false)
+		PhysicsService:CollisionGroupSetCollidable(name, "CarGhost", false)
+		for j = 1, i - 1 do
+			PhysicsService:CollisionGroupSetCollidable(name, raceGroupName(j), false)
+		end
+	end
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, p in Players:GetPlayers() do

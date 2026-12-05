@@ -293,11 +293,35 @@ function VehicleEffects.StartRemoteWheels(localUserId: number): RBXScriptConnect
 		visuals[child :: Model] = nil
 	end)
 
+	-- 自分がレース中なら、別のレースの車と自由走行の車を薄く表示する(当たらない車だと分かるように)
+	local faded: { [Model]: boolean } = {}
+	local function setFade(model: Model, fade: boolean)
+		if (faded[model] == true) == fade then
+			return
+		end
+		faded[model] = fade
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = if fade then 0.75 else 0
+			end
+		end
+	end
+	carsFolder.ChildRemoved:Connect(function(child)
+		faded[child :: Model] = nil
+	end)
+
 	return RunService.PreRender:Connect(function(dt)
+		local myRace: number? = nil
+		for _, child in carsFolder:GetChildren() do
+			if child:GetAttribute("OwnerUserId") == localUserId then
+				myRace = child:GetAttribute("RaceId") :: number?
+			end
+		end
 		for _, child in carsFolder:GetChildren() do
 			if not child:IsA("Model") or child:GetAttribute("OwnerUserId") == localUserId then
 				continue
 			end
+			setFade(child, myRace ~= nil and child:GetAttribute("RaceId") ~= myRace)
 			local visual = visuals[child]
 			if not visual then
 				local created = createCarVisual(child)

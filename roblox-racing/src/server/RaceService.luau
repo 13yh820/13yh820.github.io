@@ -29,6 +29,7 @@ local DataService = require(script.Parent:WaitForChild("DataService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 local MissionService = require(script.Parent:WaitForChild("MissionService"))
 local LeaderboardService = require(script.Parent:WaitForChild("LeaderboardService"))
+local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
 local VehicleController = require(Shared:WaitForChild("VehicleController"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
@@ -79,6 +80,7 @@ type Race = {
 	firstFinishAt: number?,
 	statusTimer: number,
 	total: number,
+	group: number?, -- 衝突グループの番号(同じレースの車だけが当たる)
 }
 
 type Queue = {
@@ -119,6 +121,13 @@ local function carClass(player: Player): string
 	return (def or CarConfig.Cars[CarConfig.DefaultCarId]).class
 end
 
+local function releaseCar(player: Player)
+	local car = CarService.GetCar(player)
+	if car then
+		CarService.SetRaceGroup(car, nil)
+	end
+end
+
 local function destroyRace(race: Race)
 	for _, ai in race.ais do
 		ai.model:Destroy()
@@ -127,9 +136,26 @@ local function destroyRace(race: Race)
 	for player in race.humans do
 		if playerRace[player] == race then
 			playerRace[player] = nil
+			releaseCar(player)
 		end
 	end
 	races[race] = nil
+end
+
+-- 空いている衝突グループの番号(使い切ったら nil = 他の車とも当たる)
+local function freeGroup(): number?
+	local used = {}
+	for race in races do
+		if race.group then
+			used[race.group] = true
+		end
+	end
+	for i = 1, CarService.RaceGroupCount do
+		if not used[i] then
+			return i
+		end
+	end
+	return nil
 end
 
 -- プレイヤーをレースから外す(次のレースに出るとき・退出したとき)
@@ -140,6 +166,7 @@ local function detach(player: Player)
 	end
 	race.humans[player] = nil
 	playerRace[player] = nil
+	releaseCar(player)
 	if next(race.humans) == nil then
 		destroyRace(race)
 	end
@@ -246,6 +273,10 @@ local function finishHuman(race: Race, human: Human, position: number)
 		progress("podiums")
 	end
 
+	-- シーズンパスのXP
+	local seasonXp = SeasonService.RaceXp(position)
+	local tierUps = SeasonService.AddXp(player, seasonXp)
+
 	-- ベストラップ(自己ベストとランキング)
 	local bestLap = human.bestLap
 	local newRecord = false
@@ -263,6 +294,8 @@ local function finishHuman(race: Race, human: Human, position: number)
 	remote:FireClient(player, {
 		kind = "Finish",
 		mode = race.mode,
+		seasonXp = seasonXp,
+		tierUps = tierUps,
 		bestLap = bestLap,
 		newRecord = newRecord,
 		courseName = race.course.name,
@@ -342,6 +375,7 @@ local function startRace(players: { Player }, course: Courses.Course, mode: Mode
 		firstFinishAt = nil,
 		statusTimer = 0,
 		total = MAX_RACERS,
+		group = freeGroup(),
 	}
 	races[race] = true
 
@@ -363,13 +397,16 @@ local function startRace(players: { Player }, course: Courses.Course, mode: Mode
 			statsReported = false,
 		}
 		playerRace[entrant.player] = race
+		CarService.SetRaceGroup(entrant.car, race.group)
 		CarService.Teleport(entrant.player, Courses.GridCFrame(course, slot))
 		CarService.SetGhost(entrant.car.PrimaryPart :: BasePart, COUNTDOWN_SECONDS + 4)
 		slot -= 1
 	end
 	-- AIは最初のプレイヤーと同じ車の性能。差は速度の上限だけで作る
 	for i = 1, slot do
-		table.insert(race.ais, spawnAi(race, i, i, aiStats :: CarConfig.Stats))
+		local ai = spawnAi(race, i, i, aiStats :: CarConfig.Stats)
+		CarService.SetRaceGroup(ai.model, race.group)
+		table.insert(race.ais, ai)
 	end
 
 	for player in race.humans do

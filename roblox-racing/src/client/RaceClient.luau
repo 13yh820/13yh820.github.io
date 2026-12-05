@@ -388,6 +388,9 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 	if message.bonusText then
 		table.insert(extras, message.bonusText)
 	end
+	if type(message.seasonXp) == "number" then
+		table.insert(extras, ("シーズン +%dXP%s"):format(message.seasonXp, if (message.tierUps or 0) > 0 then " 段アップ!" else ""))
+	end
 	if #extras > 0 then
 		label(result, {
 			Position = UDim2.fromScale(0.05, 0.53),

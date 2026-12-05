@@ -47,6 +47,18 @@ Products.DevProducts = {
 		price = 99,
 		description = "設計図20枚 + コイン2日分 + ジェム100",
 	},
+	SeasonPass = {
+		id = 0,
+		name = "シーズンパス",
+		price = 499,
+		description = "今シーズンのプレミアム報酬(ジェム300・設計図150枚・限定塗装3色)を解放",
+	},
+	SeasonPassPlus = {
+		id = 0,
+		name = "シーズンパス+",
+		price = 1199,
+		description = "シーズンパス + 10段スキップ(すぐに報酬を受け取れる)",
+	},
 	Gems100 = { id = 0, name = "ジェム100", price = 80, gems = 100, description = "ジェム100" },
 	Gems550 = { id = 0, name = "ジェム550", price = 400, gems = 550, description = "ジェム500 + ボーナス50" },
 	Gems1150 = { id = 0, name = "ジェム1,150", price = 800, gems = 1150, description = "ジェム1,000 + ボーナス150" },

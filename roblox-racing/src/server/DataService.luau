@@ -57,6 +57,9 @@ export type PlayerData = {
 	-- デイリーミッション(day は日本時間の日付)
 	missions: { day: number, list: { { id: string, progress: number, claimed: boolean } } },
 	bestLaps: { [string]: number }, -- コースごとの自己ベストのラップ(ミリ秒)
+	-- シーズンパス(id が今のシーズンと違えば作り直す)
+	season: { id: number, xp: number, premium: boolean, claimedFree: { [string]: boolean }, claimedPremium: { [string]: boolean } },
+	ownedPaints: { [string]: boolean }, -- 限定塗装(番号を文字列で)
 }
 
 local DataService = {}
@@ -105,6 +108,8 @@ local function defaultData(): PlayerData
 		boosts = { doubleCoinsUntil = 0 },
 		missions = { day = 0, list = {} },
 		bestLaps = {},
+		season = { id = 0, xp = 0, premium = false, claimedFree = {}, claimedPremium = {} },
+		ownedPaints = {},
 	}
 end
 

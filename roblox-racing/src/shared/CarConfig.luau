@@ -160,7 +160,11 @@ CarConfig.Paints = {
 	{ name = "ブラック", color = Color3.fromRGB(35, 35, 40) },
 	{ name = "オレンジ", color = Color3.fromRGB(250, 130, 30) },
 	{ name = "パープル", color = Color3.fromRGB(140, 80, 220) },
-}
+	-- 9〜11: シーズンパスの限定塗装(持っている人だけ選べる。素材も変わる)
+	{ name = "ネオンブルー", color = Color3.fromRGB(60, 200, 255), material = Enum.Material.Neon, exclusive = true },
+	{ name = "ゴールド", color = Color3.fromRGB(230, 180, 60), material = Enum.Material.Foil, exclusive = true },
+	{ name = "カーボン", color = Color3.fromRGB(40, 42, 48), material = Enum.Material.Fabric, exclusive = true },
+} :: { { name: string, color: Color3, material: Enum.Material?, exclusive: boolean? } }
 
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t

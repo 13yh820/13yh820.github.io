@@ -15,6 +15,8 @@ local CarService = require(script.Parent:WaitForChild("CarService"))
 local RaceService = require(script.Parent:WaitForChild("RaceService"))
 local MonetizationService = require(script.Parent:WaitForChild("MonetizationService"))
 local MissionService = require(script.Parent:WaitForChild("MissionService"))
+local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
+local Seasons = require(Shared:WaitForChild("Seasons"))
 
 local NAME_MAX_LENGTH = 16
 local MIN_CALL_INTERVAL = 0.1
@@ -155,6 +157,8 @@ function GarageService.BuildState(player: Player, data: DataService.PlayerData):
 		missions = MissionService.BuildState(player, data),
 		missionsClaimable = MissionService.ClaimableCount(player, data),
 		bestLaps = table.clone(data.bestLaps),
+		season = SeasonService.BuildState(data),
+		ownedPaints = table.clone(data.ownedPaints),
 		car = {
 			id = carId,
 			name = def.name,
@@ -305,6 +309,9 @@ local function handle(player: Player, request: any): Result
 		if type(index) ~= "number" or not CarConfig.Paints[index] then
 			return { ok = false, error = "不正な色です" }
 		end
+		if CarConfig.Paints[index].exclusive and not data.ownedPaints[tostring(index)] then
+			return { ok = false, error = "シーズンパスの報酬で手に入る塗装です" }
+		end
 		owned.paint = index
 		CarService.ApplyLook(player, owned.paint, owned.nickname)
 	elseif action == "BuyCar" or action == "SelectCar" then
@@ -353,6 +360,15 @@ local function handle(player: Player, request: any): Result
 			return { ok = false, error = "不正なミッションです" }
 		end
 		local err = MissionService.Claim(player, data, request.index)
+		if err then
+			return { ok = false, error = err }
+		end
+		SeasonService.AddXp(player, Seasons.XpPerMission)
+	elseif action == "ClaimSeason" then
+		if type(request.tier) ~= "number" or type(request.track) ~= "string" then
+			return { ok = false, error = "不正な報酬です" }
+		end
+		local err = SeasonService.Claim(data, request.track, request.tier)
 		if err then
 			return { ok = false, error = err }
 		end

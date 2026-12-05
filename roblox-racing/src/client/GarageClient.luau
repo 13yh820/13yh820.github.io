@@ -230,12 +230,13 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 		{ id = "tune", label = "チューン" },
 		{ id = "cars", label = "車" },
 		{ id = "missions", label = "ミッション" },
+		{ id = "season", label = "シーズン" },
 		{ id = "shop", label = "ショップ" },
 	} do
 		tabButtons[tab.id] = button(panel, {
 			Name = "Tab_" .. tab.id,
-			Position = UDim2.fromScale(0.05 + (i - 1) * 0.228, 0.025),
-			Size = UDim2.fromScale(0.215, 0.055),
+			Position = UDim2.fromScale(0.05 + (i - 1) * 0.182, 0.025),
+			Size = UDim2.fromScale(0.172, 0.055),
 			BackgroundColor3 = COLORS.row,
 			Text = tab.label,
 		})
@@ -455,6 +456,11 @@ function GarageClient._setState(self: GarageClient, state: { [string]: any })
 	self.tabButtons.missions.Text = if (state.missionsClaimable or 0) > 0
 		then ("ミッション %d"):format(state.missionsClaimable)
 		else "ミッション"
+	local seasonClaimable = if state.season then state.season.claimable else 0
+	self.tabButtons.season.Text = if seasonClaimable > 0 then ("シーズン %d"):format(seasonClaimable) else "シーズン"
+	if not self.open and seasonClaimable > 0 then
+		self.garageButton.Text = "ガレージ ●"
+	end
 	self.blueprintLabel.Text = ("設計図(%s) %d"):format(state.car.class, state.blueprints)
 	-- ログインボーナスなどで車が届いていたら知らせる
 	if state.gifts and #state.gifts > 0 then
@@ -835,6 +841,130 @@ function GarageClient._renderMissions(self: GarageClient, state: { [string]: any
 	})
 end
 
+-- ===== シーズンパス =====
+
+function GarageClient._renderSeason(self: GarageClient, state: { [string]: any })
+	local season = state.season
+	if not season then
+		return
+	end
+	local content = self.content
+	local days = math.max(0, math.floor(season.secondsLeft / 86400))
+	text(content, {
+		Size = UDim2.fromScale(0.6, 0.05),
+		TextColor3 = COLORS.star,
+		Text = ("シーズン %d"):format(season.id),
+	})
+	text(content, {
+		Position = UDim2.fromScale(0.6, 0),
+		Size = UDim2.fromScale(0.4, 0.05),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = COLORS.muted,
+		Font = Enum.Font.GothamMedium,
+		Text = ("終了まであと%d日"):format(days),
+	})
+	-- いまの段と次の段までのXP
+	local inTier = season.xp - season.tier * season.xpPerTier
+	text(content, {
+		Position = UDim2.fromScale(0, 0.06),
+		Size = UDim2.fromScale(1, 0.04),
+		Font = Enum.Font.GothamMedium,
+		Text = if season.tier >= season.maxTier
+			then ("%d段(最大)・XP %s"):format(season.tier, formatNumber(season.xp))
+			else ("%d段 ・ 次の段まで %d/%d XP(レース100+順位ボーナス、ミッション150)"):format(season.tier, inTier, season.xpPerTier),
+	})
+	local _, fill = bar(content, UDim2.fromScale(0, 0.105), UDim2.fromScale(1, 0.015))
+	fill.Size = UDim2.fromScale(if season.tier >= season.maxTier then 1 else math.clamp(inTier / season.xpPerTier, 0, 1), 1)
+
+	-- プレミアムの購入
+	local premiumTop = 0.13
+	if season.premium then
+		text(content, {
+			Position = UDim2.fromScale(0, premiumTop),
+			Size = UDim2.fromScale(1, 0.045),
+			TextColor3 = COLORS.good,
+			Text = "シーズンパス解放済み:プレミアム報酬を受け取れます",
+		})
+	else
+		for i, key in { "SeasonPass", "SeasonPassPlus" } do
+			local def = Products.DevProducts[key]
+			local b = button(content, {
+				Position = UDim2.fromScale((i - 1) * 0.51, premiumTop),
+				Size = UDim2.fromScale(0.49, 0.06),
+				BackgroundColor3 = if def.id == 0 then COLORS.disabled else COLORS.robux,
+				Text = if def.id == 0 then def.name .. "(準備中)" else ("%s R$ %d"):format(def.name, self:_robuxPrice("product", key)),
+			})
+			b.Activated:Connect(function()
+				self:_promptRobux("product", key)
+			end)
+		end
+	end
+
+	-- 段ごとの報酬(左が無料、右がプレミアム)
+	local list = Instance.new("ScrollingFrame")
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Position = UDim2.fromScale(0, 0.21)
+	list.Size = UDim2.fromScale(1, 0.79)
+	list.ScrollBarThickness = 6
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.Parent = content
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 5)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+
+	local firstOpen: GuiObject? = nil
+	for _, entry in season.tiers do
+		local row = Instance.new("Frame")
+		row.LayoutOrder = entry.tier
+		row.BackgroundColor3 = COLORS.row
+		row.BackgroundTransparency = if entry.reached then 0 else 0.5
+		row.Size = UDim2.new(1, -10, 0, 50)
+		corner(row, 0.2)
+		row.Parent = list
+		text(row, {
+			Position = UDim2.fromScale(0.02, 0.2),
+			Size = UDim2.fromScale(0.1, 0.6),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextColor3 = if entry.reached then COLORS.star else COLORS.muted,
+			Font = Enum.Font.GothamBlack,
+			Text = tostring(entry.tier),
+		})
+		local function cell(x: number, track: string, reward: string, claimed: boolean, locked: boolean)
+			local canClaim = entry.reached and not claimed and not locked
+			local b = button(row, {
+				Position = UDim2.fromScale(x, 0.12),
+				Size = UDim2.fromScale(0.42, 0.76),
+				BackgroundColor3 = if canClaim then (if track == "premium" then COLORS.star else COLORS.good)
+					elseif claimed then COLORS.row
+					else COLORS.barBack,
+				TextColor3 = if canClaim then Color3.fromRGB(20, 25, 20) else (if claimed then COLORS.muted else COLORS.text),
+				Text = if claimed then "✓ " .. reward elseif locked then reward .. "(パス)" else reward,
+				AutoButtonColor = canClaim,
+			})
+			if canClaim then
+				firstOpen = firstOpen or row
+				b.Activated:Connect(function()
+					local after = self:_call({ action = "ClaimSeason", track = track, tier = entry.tier })
+					if after then
+						self:_showToast(reward .. " を受け取りました", COLORS.good, 2)
+					end
+				end)
+			end
+		end
+		cell(0.13, "free", entry.free, entry.freeClaimed, false)
+		cell(0.565, "premium", entry.premium, entry.premiumClaimed, not season.premium)
+	end
+	-- 受け取れる段があれば、そこまでスクロールしておく
+	if firstOpen then
+		task.defer(function()
+			list.CanvasPosition = Vector2.new(0, math.max(0, ((firstOpen :: GuiObject).LayoutOrder - 1) * 55))
+		end)
+	end
+end
+
 -- ===== ショップ(Robux・ジェム) =====
 
 local function formatLeft(seconds: number): string
@@ -1137,6 +1267,9 @@ function GarageClient._render(self: GarageClient)
 	elseif self.tab == "missions" then
 		self:_renderMissions(state)
 		return
+	elseif self.tab == "season" then
+		self:_renderSeason(state)
+		return
 	end
 
 	-- 見出し: 名前、クラス、★、PI
@@ -1338,11 +1471,16 @@ function GarageClient._render(self: GarageClient)
 	})
 	y += 0.04
 	for i, paint in CarConfig.Paints do
+		local owned = not paint.exclusive or (state.ownedPaints and state.ownedPaints[tostring(i)] == true)
 		local swatch = Instance.new("TextButton")
-		swatch.Text = ""
+		swatch.Text = if owned then "" else "限定"
+		swatch.TextScaled = true
+		swatch.Font = Enum.Font.GothamBold
+		swatch.TextColor3 = Color3.new(1, 1, 1)
 		swatch.BackgroundColor3 = paint.color
-		swatch.Position = UDim2.fromScale((i - 1) * 0.125, y)
-		swatch.Size = UDim2.fromScale(0.105, 0.05)
+		swatch.BackgroundTransparency = if owned then 0 else 0.6
+		swatch.Position = UDim2.fromScale((i - 1) * 0.09, y)
+		swatch.Size = UDim2.fromScale(0.078, 0.05)
 		corner(swatch, 0.3)
 		if car.paint == i then
 			local stroke = Instance.new("UIStroke")
@@ -1353,6 +1491,10 @@ function GarageClient._render(self: GarageClient)
 		end
 		swatch.Parent = content
 		swatch.Activated:Connect(function()
+			if not owned then
+				self:_showToast(("「%s」はシーズンパスの報酬です"):format(paint.name), COLORS.star, 2)
+				return
+			end
 			self:_call({ action = "Paint", paint = i })
 		end)
 	end

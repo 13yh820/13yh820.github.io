@@ -27,6 +27,7 @@ export type BuildOptions = {
 	carId: string,
 	stats: CarConfig.Stats,
 	color: Color3,
+	paintMaterial: Enum.Material?, -- 限定塗装の素材(ネオン・フォイルなど)
 	withSeat: boolean,
 }
 
@@ -57,7 +58,7 @@ function CarBuilder.Build(options: BuildOptions): (Model, BasePart, Seat?)
 		Name = "Chassis",
 		Size = tuning.bodySize,
 		Color = options.color,
-		Material = Enum.Material.SmoothPlastic,
+		Material = options.paintMaterial or Enum.Material.SmoothPlastic,
 		CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.15, 0.1, 100, 1),
 		CollisionGroup = "CarGhost",
 	})
@@ -76,7 +77,7 @@ function CarBuilder.Build(options: BuildOptions): (Model, BasePart, Seat?)
 		part.Name = p.kind .. i
 		part.Size = p.size
 		part.CFrame = chassis.CFrame * p.cframe
-		part.Material = look.material
+		part.Material = if p.kind == "paint" and options.paintMaterial then options.paintMaterial else look.material
 		part.Transparency = look.transparency
 		part.Reflectance = look.reflectance
 		part.Color = if p.kind == "paint" then options.color

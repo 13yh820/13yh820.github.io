@@ -19,6 +19,7 @@ local Balance = require(Shared:WaitForChild("Balance"))
 local Products = require(Shared:WaitForChild("Products"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local CarService = require(script.Parent:WaitForChild("CarService"))
+local SeasonService = require(script.Parent:WaitForChild("SeasonService"))
 
 local MAX_RECEIPTS = 100
 
@@ -187,6 +188,16 @@ grants.Comeback = function(player, data)
 	data.gems += 100
 	data.purchases.comebackUntil = 0
 	logEconomy(player, Enum.AnalyticsEconomyFlowType.Source, "Gems", 100, data.gems, Enum.AnalyticsEconomyTransactionType.IAP.Name, "Comeback")
+	return true
+end
+
+grants.SeasonPass = function(_player, data)
+	SeasonService.UnlockPremium(data, false)
+	return true
+end
+
+grants.SeasonPassPlus = function(_player, data)
+	SeasonService.UnlockPremium(data, true)
 	return true
 end
 
