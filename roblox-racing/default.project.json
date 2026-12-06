@@ -5,6 +5,23 @@
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
+      },
+      "ProductIds": {
+        "$className": "Configuration",
+        "$attributes": {
+          "Pass_DoubleRewards": 0,
+          "Pass_VIP": 0,
+          "Product_Starter": 0,
+          "Product_StarCheer": 0,
+          "Product_Comeback": 0,
+          "Product_SeasonPass": 0,
+          "Product_SeasonPassPlus": 0,
+          "Product_Gems100": 0,
+          "Product_Gems550": 0,
+          "Product_Gems1150": 0,
+          "Product_Gems2600": 0,
+          "Product_Gems7500": 0
+        }
       }
     },
     "ServerScriptService": {

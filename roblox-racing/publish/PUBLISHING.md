@@ -56,10 +56,15 @@ Creator Hub → 体験 → Monetization
 | ジェム2,600 | 1,700 R$ | ジェム2,125+ボーナス475 |
 | ジェム7,500 | 4,500 R$ | ジェム5,625+ボーナス1,875 |
 
-### IDを入れる
-`src/shared/Products.luau` の各商品の `id = 0` を、作った商品のIDに書き換える
-(Game Pass は `GamePasses`、Developer Product は `DevProducts` の同じ名前の所)。
-書き換えたら Studio に反映して、もう一度 File → Publish to Roblox。
+### IDを入れる(コードの書き換えは不要)
+1. Studio で place を開き、Explorer で **ReplicatedStorage > ProductIds** を選ぶ
+2. Properties の Attributes に12個の欄がある。作った商品のIDを入れる
+   - `Pass_DoubleRewards` / `Pass_VIP` … Game Pass のID
+   - `Product_Starter` / `Product_StarCheer` / `Product_Comeback` / `Product_SeasonPass` / `Product_SeasonPassPlus` /
+     `Product_Gems100` / `Product_Gems550` / `Product_Gems1150` / `Product_Gems2600` / `Product_Gems7500` … Developer Product のID
+3. File → Publish to Roblox で更新(公開中のサーバーは、次に立つサーバーから新しい版になる)
+
+0 のままの商品は「準備中」と表示され、オファーも出ません。
 Studio での購入はテスト購入なので、請求されずに付与まで確認できます。
 
 ## 5. 一般公開

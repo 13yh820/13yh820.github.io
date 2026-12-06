@@ -96,6 +96,31 @@ Products.VipDailyBlueprints = 2
 Products.StarterBoostHours = 24
 
 -- id(数値)から商品キーを引く
+-- Studio のプロパティから商品IDを読む(コードを書き換えなくてよい)。
+-- ReplicatedStorage > ProductIds(Configuration)の属性に、Creator Hub で作った商品のIDを入れる:
+--   Pass_DoubleRewards, Pass_VIP, Product_Starter, Product_StarCheer, ... (0 のままなら未設定)
+-- 上の表の id より、こちらの値を優先する
+local function applyConfiguredIds()
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local config = ReplicatedStorage:FindFirstChild("ProductIds")
+	if not config then
+		return
+	end
+	for key, pass in Products.GamePasses do
+		local value = config:GetAttribute("Pass_" .. key)
+		if type(value) == "number" and value > 0 then
+			pass.id = value
+		end
+	end
+	for key, product in Products.DevProducts do
+		local value = config:GetAttribute("Product_" .. key)
+		if type(value) == "number" and value > 0 then
+			product.id = value
+		end
+	end
+end
+applyConfiguredIds()
+
 function Products.FindDevProduct(id: number): string?
 	if id == 0 then
 		return nil
