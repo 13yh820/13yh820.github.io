@@ -1653,6 +1653,20 @@ local petLook = Vector3.new(0, 0, -1)
 local petHopUntil = 0
 local petClock = 0
 
+local petNameTag: TextLabel? = nil
+local function petNames(): { [string]: string }
+	return decodeAttr(player, "PetNames", {})
+end
+local function updatePetNameTag()
+	if not petNameTag then
+		return
+	end
+	local name = petNames()[player:GetAttribute("Pet") or ""]
+	petNameTag.Text = name or ""
+	petNameTag.Visible = name ~= nil
+end
+player:GetAttributeChangedSignal("PetNames"):Connect(updatePetNameTag)
+
 local function setPet(id: string)
 	if petModel then
 		petModel:Destroy()
@@ -1660,6 +1674,7 @@ local function setPet(id: string)
 	end
 	table.clear(petParts)
 	petPos = nil
+	petNameTag = nil
 	local shape = PET_SHAPES[id]
 	if not shape then
 		return
@@ -1674,8 +1689,27 @@ local function setPet(id: string)
 		end
 	end
 	petFly = shape.fly
+	-- 名前の札（名前を付けたときだけ出す）
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "NameTag"
+	tag.Adornee = petParts[1]
+	tag.Size = UDim2.new(0, 160, 0, 26)
+	tag.StudsOffset = Vector3.new(0, if petFly then 1.2 else 1.9, 0)
+	tag.MaxDistance = 40
+	tag.LightInfluence = 0
+	tag.Parent = m
+	local tagText = label(tag, {
+		Name = "Text",
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		TextColor3 = WHITE,
+		TextStrokeTransparency = 0.4,
+		Text = "",
+	})
+	petNameTag = tagText
 	m.Parent = workspace
 	petModel = m
+	updatePetNameTag()
 end
 
 -- うれしいとき（正しい道を選んだ・クリア）にぴょんと跳ねる
@@ -1768,6 +1802,7 @@ petLayout.Padding = UDim.new(0, 6)
 petLayout.Parent = petScroll
 
 local petRows = {}
+local openNameDialog: (string) -> ()
 local function addPetRow(order: number, id: string, name: string, desc: string)
 	local row = Instance.new("Frame")
 	row.LayoutOrder = order
@@ -1778,14 +1813,14 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 	row.Parent = petScroll
 	local nameLabel = label(row, {
 		Position = UDim2.new(0, 10, 0, 5),
-		Size = UDim2.new(1, -150, 0, 22),
+		Size = UDim2.new(1, -220, 0, 22),
 		Text = name,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 8,
 	})
 	local descLabel = label(row, {
 		Position = UDim2.new(0, 10, 0, 29),
-		Size = UDim2.new(1, -150, 0, 16),
+		Size = UDim2.new(1, -220, 0, 16),
 		Font = Enum.Font.Gotham,
 		Text = desc,
 		TextColor3 = DIM,
@@ -1799,6 +1834,17 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 		Text = "",
 		ZIndex = 8,
 	})
+	local nameButton = smallButton(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -142, 0.5, 0),
+		Size = UDim2.new(0, 64, 0, 36),
+		Text = "名前",
+		ZIndex = 8,
+		Visible = false,
+	})
+	nameButton.Activated:Connect(function()
+		openNameDialog(id)
+	end)
 	button.Activated:Connect(function()
 		local r = petRows[id]
 		if r.unlocked and player:GetAttribute("Pet") ~= id then
@@ -1809,7 +1855,7 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 			selectShopTab("pets")
 		end
 	end)
-	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, unlocked = false }
+	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, nameButton = nameButton, unlocked = false }
 end
 addPetRow(0, "", "連れて行かない", "ひとりで見回る")
 for i, def in ipairs(petList) do
@@ -1819,6 +1865,7 @@ end
 local knownPets: { [string]: boolean }? = nil -- 新しく仲間になったペットの通知用
 local function updatePets()
 	local got = decodeAttr(player, "Achievements", {})
+	local names = petNames()
 	local current = player:GetAttribute("Pet") or ""
 	local unlockedNow = {}
 	for _, def in ipairs(petList) do
@@ -1830,7 +1877,9 @@ local function updatePets()
 		end
 		r.pass = def.pass
 		unlockedNow[def.id] = r.unlocked
-		r.name.Text = if r.unlocked or def.pass then def.name else "？？？"
+		local custom = names[def.id]
+		r.name.Text = if custom and r.unlocked then ("%s（%s）"):format(custom, def.name) elseif r.unlocked or def.pass then def.name else "？？？"
+		r.nameButton.Visible = r.unlocked
 		r.desc.Text = if r.unlocked then def.desc else ("条件：%s"):format(def.requiresText)
 		r.name.TextColor3 = if r.unlocked then WHITE else DIM
 	end
@@ -1858,11 +1907,117 @@ local function updatePets()
 	end
 end
 player.AttributeChanged:Connect(function(name)
-	if name == "Achievements" or name == "Pet" or name:sub(1, 9) == "Pass_pet_" then
+	if name == "Achievements" or name == "Pet" or name == "PetNames" or name:sub(1, 9) == "Pass_pet_" then
 		updatePets()
 	end
 end)
 updatePets()
+
+-- 名前を付ける小窓
+local nameDialog = Instance.new("Frame")
+nameDialog.Name = "NameDialog"
+nameDialog.AnchorPoint = Vector2.new(0.5, 0.5)
+nameDialog.Position = UDim2.fromScale(0.5, 0.5)
+nameDialog.Size = UDim2.fromScale(0.7, 0.5)
+nameDialog.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+nameDialog.BorderSizePixel = 0
+nameDialog.ZIndex = 20
+nameDialog.Visible = false
+nameDialog.Parent = petPanel
+local nameDialogStroke = Instance.new("UIStroke")
+nameDialogStroke.Color = GOLD
+nameDialogStroke.Parent = nameDialog
+local nameDialogTitle = label(nameDialog, {
+	Position = UDim2.fromScale(0.06, 0.06),
+	Size = UDim2.fromScale(0.88, 0.16),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 21,
+})
+local nameBox = Instance.new("TextBox")
+nameBox.Position = UDim2.fromScale(0.06, 0.28)
+nameBox.Size = UDim2.fromScale(0.88, 0.2)
+nameBox.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+nameBox.BorderSizePixel = 0
+nameBox.Font = Enum.Font.Gotham
+nameBox.TextScaled = true
+nameBox.TextColor3 = WHITE
+nameBox.PlaceholderText = "名前（12文字まで）"
+nameBox.PlaceholderColor3 = DIM
+nameBox.ClearTextOnFocus = false
+nameBox.Text = ""
+nameBox.ZIndex = 21
+nameBox.Parent = nameDialog
+local namePad = Instance.new("UIPadding")
+namePad.PaddingLeft = UDim.new(0.03, 0)
+namePad.PaddingTop = UDim.new(0.15, 0)
+namePad.PaddingBottom = UDim.new(0.15, 0)
+namePad.Parent = nameBox
+local nameStatus = label(nameDialog, {
+	Position = UDim2.fromScale(0.06, 0.52),
+	Size = UDim2.fromScale(0.88, 0.1),
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextColor3 = DIM,
+	ZIndex = 21,
+})
+local function dialogButton(text: string, x: number, color: Color3): TextButton
+	return smallButton(nameDialog, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(x, 0.7),
+		Size = UDim2.fromScale(0.27, 0.18),
+		Text = text,
+		BackgroundColor3 = color,
+		ZIndex = 21,
+	})
+end
+local nameOk = dialogButton("決定", 0.2, Color3.fromRGB(150, 30, 26))
+local nameClear = dialogButton("名前を消す", 0.5, Color3.fromRGB(40, 40, 46))
+local nameCancel = dialogButton("やめる", 0.8, Color3.fromRGB(40, 40, 46))
+
+local namingId = ""
+openNameDialog = function(id: string)
+	namingId = id
+	local def = nil
+	for _, d in ipairs(petList) do
+		if d.id == id then
+			def = d
+		end
+	end
+	nameDialogTitle.Text = ("%sに名前を付ける"):format(if def then def.name else "ペット")
+	nameBox.Text = petNames()[id] or ""
+	nameStatus.Text = "ほかの人に見せても大丈夫な名前にしてください"
+	nameStatus.TextColor3 = DIM
+	nameDialog.Visible = true
+end
+local function sendName(name: string)
+	if utf8.len(name) and (utf8.len(name) :: number) > 12 then
+		nameStatus.Text = "名前は12文字までです"
+		nameStatus.TextColor3 = RED
+		return
+	end
+	nameStatus.Text = "確認しています…"
+	nameStatus.TextColor3 = DIM
+	remote:FireServer("renamePet", { id = namingId, name = name })
+end
+nameOk.Activated:Connect(function()
+	sendName(nameBox.Text)
+end)
+nameBox.FocusLost:Connect(function(enter)
+	if enter and nameDialog.Visible then
+		sendName(nameBox.Text)
+	end
+end)
+nameClear.Activated:Connect(function()
+	sendName("")
+end)
+nameCancel.Activated:Connect(function()
+	nameDialog.Visible = false
+end)
+petPanel:GetPropertyChangedSignal("Visible"):Connect(function()
+	if not petPanel.Visible then
+		nameDialog.Visible = false
+	end
+end)
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
@@ -2444,6 +2599,14 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		end
 	elseif action == "achievement" then
 		showToast(data)
+	elseif action == "petNameResult" then
+		nameStatus.Text = data.msg
+		nameStatus.TextColor3 = if data.ok then GOLD else RED
+		if data.ok then
+			task.delay(1.2, function()
+				nameDialog.Visible = false
+			end)
+		end
 	elseif action == "loginClaimed" then
 		loginResult.Text = if data.charms > 0
 			then ("%d日目のごほうび：お守りを %d つもらった"):format(data.day, data.charms)

@@ -767,6 +767,10 @@ remote.OnServerEvent:Connect(function(player, action, value)
 		end
 		return
 	end
+	if action == "renamePet" then
+		Pets.rename(player, value)
+		return
+	end
 	if action == "equipPet" then
 		Pets.equip(player, value)
 		return
