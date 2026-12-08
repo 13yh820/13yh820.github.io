@@ -50,6 +50,13 @@ Shop.PASSES = {
 		name = "くらげ",
 		desc = "ほんのり光りながら、宙をただよう",
 	},
+	{
+		key = "pet_wardrobe",
+		id = 0, -- ← ゲームパスID
+		petShop = true, -- ショップの「ペット」のページに並べる
+		name = "おしゃれセット",
+		desc = "ペットの着せ替え4点（魔女の帽子・花かんむり・蝶ネクタイ・まるめがね）",
+	},
 }
 
 Shop.PRODUCTS = {
@@ -135,7 +142,7 @@ function Shop.init(remote: RemoteEvent)
 	local function strip(list)
 		local out = {}
 		for _, item in ipairs(list) do
-			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet })
+			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet, petShop = item.pet ~= nil or item.petShop == true })
 		end
 		return out
 	end

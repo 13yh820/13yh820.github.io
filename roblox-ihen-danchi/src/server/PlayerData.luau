@@ -10,7 +10,8 @@
 --     invite = { rewarded = { "招待で来たフレンドのUserId", ... }, welcomed = true },
 --     events = { winter = { progress = 12, rewarded = false } },
 --     pet = "cat"（連れて行くペット。"" なら連れて行かない、nil ならまだ選んでいない）,
---     petNames = { cat = "クロ", ... }（フィルター済みのペットの名前） }
+--     petNames = { cat = "クロ", ... }（フィルター済みのペットの名前）,
+--     petOutfits = { cat = { head = "ribbon", neck = "bell" }, ... }（ペットの着せ替え） }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
@@ -103,7 +104,7 @@ end
 function PlayerData.load(player: Player)
 	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
 		achievements = {}, stats = {}, daily = nil, login = nil,
-		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, petNames = {}, isNew = false, loaded = true }
+		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, petNames = {}, petOutfits = {}, isNew = false, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -129,6 +130,7 @@ function PlayerData.load(player: Player)
 				data.events = if type(saved.events) == "table" then saved.events else {}
 				data.pet = if type(saved.pet) == "string" then saved.pet else nil
 				data.petNames = if type(saved.petNames) == "table" then saved.petNames else {}
+				data.petOutfits = if type(saved.petOutfits) == "table" then saved.petOutfits else {}
 			elseif saved == nil then
 				data.isNew = true -- 保存データがない＝はじめて遊ぶ人
 			end
@@ -170,6 +172,7 @@ function PlayerData.save(player: Player): boolean
 		events = data.events,
 		pet = data.pet,
 		petNames = data.petNames,
+		petOutfits = data.petOutfits,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()

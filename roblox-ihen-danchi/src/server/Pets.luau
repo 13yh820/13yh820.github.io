@@ -7,6 +7,12 @@
 -- ペットの形と動きはクライアント（UI.client.luau）で作る。
 -- クライアントへは remote の属性 "PetList"（JSON）で一覧を渡す。
 --
+-- ペットには着せ替えアイテムを付けられる（頭・首・顔の3か所）。
+-- アイテムは実績で手に入るものと、ゲームパス「おしゃれセット」で手に入るものがある。
+-- 付けているアイテムはペットごとに PlayerData の petOutfits に保存し、
+-- player の属性 "PetOutfits"（{ ペットID = { head = アイテムID, ... } } のJSON）で伝える。
+-- アイテムの形はクライアント（UI.client.luau の PET_ITEMS）で作る。
+--
 -- ペットには名前を付けられる。名前は Roblox の文字フィルター（TextService）を通してから保存し、
 -- player の属性 "PetNames"（{ ペットID = 名前 } のJSON）で伝える。
 
@@ -35,6 +41,28 @@ local byId = {}
 for _, p in ipairs(Pets.LIST) do
 	byId[p.id] = p
 end
+
+-- 着せ替えアイテム。slot は "head"（頭）/ "neck"（首）/ "face"（顔）
+local WARDROBE = "pet_wardrobe" -- おしゃれセットのゲームパスの key（Shop.luau）
+Pets.ITEMS = {
+	{ id = "ribbon", slot = "head", name = "赤いリボン", requires = nil, requiresText = "最初から" },
+	{ id = "bell", slot = "neck", name = "鈴の首輪", requires = nil, requiresText = "最初から" },
+	{ id = "scarf", slot = "neck", name = "マフラー", requires = "clear_3", requiresText = "実績「常連」（3回クリア）" },
+	{ id = "knit", slot = "head", name = "ニット帽", requires = "daily_7", requiresText = "実績「見回り当番」（デイリー7日分）" },
+	{ id = "sunglasses", slot = "face", name = "サングラス", requires = "clear_nomiss", requiresText = "実績「完璧な観察眼」" },
+	{ id = "medal", slot = "neck", name = "金メダル", requires = "clear_fast", requiresText = "実績「急ぎ足」（5分以内にクリア）" },
+	{ id = "crown", slot = "head", name = "王冠", requires = "clear_10", requiresText = "実績「住人」（10回クリア）" },
+	-- おしゃれセット（ゲームパス）
+	{ id = "witch", slot = "head", name = "魔女の帽子", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
+	{ id = "flowers", slot = "head", name = "花かんむり", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
+	{ id = "bowtie", slot = "neck", name = "蝶ネクタイ", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
+	{ id = "glasses", slot = "face", name = "まるめがね", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
+}
+local itemById = {}
+for _, it in ipairs(Pets.ITEMS) do
+	itemById[it.id] = it
+end
+local SLOTS = { head = true, neck = true, face = true }
 
 -- ゲームパスを持っているか（属性がまだ届いていなければ Roblox に直接たずねる）
 local function ownsPass(player: Player, key: string): boolean
@@ -78,6 +106,47 @@ function Pets.publish(player: Player)
 	end
 	player:SetAttribute("Pet", id)
 	player:SetAttribute("PetNames", HttpService:JSONEncode(data.petNames))
+	player:SetAttribute("PetOutfits", HttpService:JSONEncode(data.petOutfits))
+end
+
+---------------------------------------------------------------- 着せ替え
+local function itemUnlocked(player: Player, data, item): boolean
+	if item.pass then
+		return ownsPass(player, item.pass)
+	end
+	return item.requires == nil or data.achievements[item.requires] ~= nil
+end
+
+-- クライアントの着せ替え画面から。value = { pet = ペットID, slot = 場所, item = アイテムID（"" で外す） }
+function Pets.setOutfit(player: Player, value: any)
+	local data = PlayerData.get(player)
+	if not data or type(value) ~= "table" then
+		return
+	end
+	local petId, slot, itemId = value.pet, value.slot, value.item
+	if type(petId) ~= "string" or type(slot) ~= "string" or type(itemId) ~= "string" then
+		return
+	end
+	if not SLOTS[slot] or not isUnlocked(player, data, petId) then
+		return
+	end
+	if itemId ~= "" then
+		local item = itemById[itemId]
+		if not item or item.slot ~= slot or not itemUnlocked(player, data, item) then
+			return
+		end
+	end
+	local outfit = data.petOutfits[petId]
+	if type(outfit) ~= "table" then
+		outfit = {}
+		data.petOutfits[petId] = outfit
+	end
+	outfit[slot] = if itemId == "" then nil else itemId
+	if next(outfit) == nil then
+		data.petOutfits[petId] = nil
+	end
+	PlayerData.markDirty(player)
+	player:SetAttribute("PetOutfits", HttpService:JSONEncode(data.petOutfits))
 end
 
 -- クライアントの「連れて行く」ボタンから。id が "" なら外す
@@ -165,6 +234,11 @@ function Pets.init(remote: RemoteEvent)
 		table.insert(list, { id = p.id, name = p.name, desc = p.desc, requires = p.requires, pass = p.pass, requiresText = p.requiresText })
 	end
 	remote:SetAttribute("PetList", HttpService:JSONEncode(list))
+	local items = {}
+	for _, it in ipairs(Pets.ITEMS) do
+		table.insert(items, { id = it.id, slot = it.slot, name = it.name, requires = it.requires, pass = it.pass, requiresText = it.requiresText })
+	end
+	remote:SetAttribute("PetItems", HttpService:JSONEncode(items))
 end
 
 return Pets

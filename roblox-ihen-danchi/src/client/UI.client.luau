@@ -614,7 +614,7 @@ local function addShopRow(item, kind: "pass" | "product", index: number)
 	row.Position = UDim2.fromScale(0.07, 0.17 + (index - 1) * 0.14)
 	row.Size = UDim2.fromScale(0.86, 0.125)
 	row.ZIndex = 6
-	row.Parent = if item.pet then petPage else itemPage
+	row.Parent = if item.petShop then petPage else itemPage
 	label(row, {
 		Position = UDim2.fromScale(0.03, 0.08),
 		Size = UDim2.fromScale(0.62, 0.45),
@@ -718,7 +718,7 @@ end
 do
 	local i, j = 0, 0
 	for _, pass in ipairs(shopConfig.passes) do
-		if pass.pet then
+		if pass.petShop then
 			j += 1
 			addShopRow(pass, "pass", j)
 		else
@@ -1645,6 +1645,132 @@ PET_SHAPES.jelly = { fly = true, build = function(m)
 	end
 end }
 
+-- 着せ替えアイテムを付ける場所（ペットごと）。s は大きさの倍率。
+-- head = 頭のてっぺん、neck = 首、face = 両目のまんなか。nil の場所には付けられない。
+local PET_ANCHORS = {
+	cat = { s = 0.7, head = Vector3.new(0, 1.36, -0.62), neck = Vector3.new(0, 0.82, -0.42), face = Vector3.new(0, 1.1, -0.93) },
+	shiba = { s = 0.8, head = Vector3.new(0, 1.53, -0.75), neck = Vector3.new(0, 0.92, -0.48), face = Vector3.new(0, 1.3, -1.1) },
+	owl = { s = 0.75, head = Vector3.new(0, 0.93, -0.05), neck = Vector3.new(0, 0.3, -0.12), face = Vector3.new(0, 0.65, -0.5) },
+	goldfish = { s = 0.9, head = Vector3.new(0, 0.63, 0) },
+	snowbunny = { s = 0.65, head = Vector3.new(0, 1.22, -0.35), neck = Vector3.new(0, 0.72, -0.22), face = Vector3.new(0, 1.0, -0.65) },
+	bat = { s = 0.55, head = Vector3.new(0, 0.27, 0), face = Vector3.new(0, 0.08, -0.28) },
+	maneki = { s = 0.8, head = Vector3.new(0, 1.47, -0.02), neck = Vector3.new(0, 0.86, -0.02), face = Vector3.new(0, 1.2, -0.33) },
+	jelly = { s = 0.8, head = Vector3.new(0, 0.74, 0) },
+}
+
+-- アイテムの形。add(大きさ, 位置, 色, 素材, 形, 回転) で部品を足す（付ける場所が原点、-Z が前）
+local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- 円柱を縦向きにする
+local FACING = CFrame.Angles(0, math.rad(90), 0) -- 円柱の丸い面を前に向ける
+local PET_ITEMS = {
+	ribbon = function(add)
+		local red = Color3.fromRGB(210, 30, 50)
+		add(Vector3.new(0.34, 0.22, 0.12), Vector3.new(-0.19, 0.12, 0), red, nil, nil, CFrame.Angles(0, 0, 0.35))
+		add(Vector3.new(0.34, 0.22, 0.12), Vector3.new(0.19, 0.12, 0), red, nil, nil, CFrame.Angles(0, 0, -0.35))
+		add(Vector3.new(0.14, 0.14, 0.14), Vector3.new(0, 0.1, 0), Color3.fromRGB(170, 20, 40), nil, BALL)
+	end,
+	knit = function(add)
+		add(Vector3.new(0.34, 0.8, 0.8), Vector3.new(0, 0.1, 0), Color3.fromRGB(60, 110, 200), Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.12, 0.84, 0.84), Vector3.new(0, -0.04, 0), Color3.fromRGB(240, 240, 240), Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.24, 0.24, 0.24), Vector3.new(0, 0.34, 0), Color3.fromRGB(240, 240, 240), Enum.Material.Fabric, BALL)
+	end,
+	crown = function(add)
+		local gold = Color3.fromRGB(240, 195, 60)
+		add(Vector3.new(0.18, 0.66, 0.66), Vector3.new(0, 0.06, 0), gold, Enum.Material.Metal, CYL, UPRIGHT)
+		for i = 0, 4 do
+			local a = i / 5 * math.pi * 2
+			add(Vector3.new(0.1, 0.2, 0.1), Vector3.new(math.cos(a) * 0.28, 0.22, math.sin(a) * 0.28), gold, Enum.Material.Metal)
+		end
+		add(Vector3.new(0.12, 0.12, 0.12), Vector3.new(0, 0.07, -0.33), Color3.fromRGB(220, 30, 60), Enum.Material.Neon, BALL)
+	end,
+	witch = function(add)
+		local purple = Color3.fromRGB(70, 40, 100)
+		add(Vector3.new(0.05, 1.15, 1.15), Vector3.new(0, 0.02, 0), purple, Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.28, 0.62, 0.62), Vector3.new(0, 0.18, 0), purple, Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.28, 0.44, 0.44), Vector3.new(0.03, 0.44, 0), purple, Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.28, 0.26, 0.26), Vector3.new(0.08, 0.68, 0), purple, Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.09, 0.64, 0.64), Vector3.new(0, 0.08, 0), Color3.fromRGB(240, 180, 60), Enum.Material.Fabric, CYL, UPRIGHT)
+	end,
+	flowers = function(add)
+		local colors = { Color3.fromRGB(255, 150, 190), Color3.fromRGB(255, 240, 130), Color3.fromRGB(180, 200, 255) }
+		for i = 0, 7 do
+			local a = i / 8 * math.pi * 2
+			add(Vector3.new(0.17, 0.17, 0.17), Vector3.new(math.cos(a) * 0.3, 0.04, math.sin(a) * 0.3), colors[i % 3 + 1], nil, BALL)
+		end
+		add(Vector3.new(0.06, 0.64, 0.64), Vector3.new(0, 0.02, 0), Color3.fromRGB(90, 160, 80), nil, CYL, UPRIGHT)
+	end,
+	bell = function(add)
+		add(Vector3.new(0.1, 0.62, 0.62), Vector3.new(0, 0, 0), Color3.fromRGB(200, 40, 40), Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.18, 0.18, 0.18), Vector3.new(0, -0.1, -0.32), Color3.fromRGB(240, 200, 60), Enum.Material.Metal, BALL)
+	end,
+	scarf = function(add)
+		add(Vector3.new(0.2, 0.68, 0.68), Vector3.new(0, 0, 0), Color3.fromRGB(200, 50, 50), Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.16, 0.42, 0.07), Vector3.new(0.16, -0.22, -0.32), Color3.fromRGB(200, 50, 50), Enum.Material.Fabric)
+		add(Vector3.new(0.17, 0.06, 0.08), Vector3.new(0.16, -0.38, -0.32), Color3.fromRGB(245, 245, 245), Enum.Material.Fabric)
+	end,
+	medal = function(add)
+		add(Vector3.new(0.06, 0.64, 0.64), Vector3.new(0, 0, 0), Color3.fromRGB(40, 80, 180), Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.05, 0.26, 0.26), Vector3.new(0, -0.22, -0.34), Color3.fromRGB(240, 195, 60), Enum.Material.Metal, CYL, FACING)
+	end,
+	bowtie = function(add)
+		local black = Color3.fromRGB(25, 25, 30)
+		add(Vector3.new(0.2, 0.16, 0.06), Vector3.new(-0.11, 0, -0.33), black, nil, nil, CFrame.Angles(0, 0, 0.2))
+		add(Vector3.new(0.2, 0.16, 0.06), Vector3.new(0.11, 0, -0.33), black, nil, nil, CFrame.Angles(0, 0, -0.2))
+		add(Vector3.new(0.08, 0.08, 0.08), Vector3.new(0, 0, -0.35), Color3.fromRGB(200, 40, 40), nil, BALL)
+	end,
+	sunglasses = function(add)
+		local dark = Color3.fromRGB(15, 15, 20)
+		add(Vector3.new(0.22, 0.13, 0.04), Vector3.new(-0.14, 0, -0.04), dark, Enum.Material.Glass)
+		add(Vector3.new(0.22, 0.13, 0.04), Vector3.new(0.14, 0, -0.04), dark, Enum.Material.Glass)
+		add(Vector3.new(0.08, 0.03, 0.03), Vector3.new(0, 0.03, -0.04), dark)
+	end,
+	glasses = function(add)
+		local frame = Color3.fromRGB(120, 80, 40)
+		for _, sx in ipairs({ -1, 1 }) do
+			add(Vector3.new(0.03, 0.22, 0.22), Vector3.new(sx * 0.14, 0, -0.04), frame, nil, CYL, FACING)
+			local lens = add(Vector3.new(0.02, 0.18, 0.18), Vector3.new(sx * 0.14, 0, -0.06), Color3.fromRGB(210, 235, 255), Enum.Material.Glass, CYL, FACING)
+			lens.Transparency = 0.6
+		end
+		add(Vector3.new(0.08, 0.03, 0.03), Vector3.new(0, 0.02, -0.04), frame)
+	end,
+}
+
+local function petOutfits(): { [string]: { [string]: string } }
+	return decodeAttr(player, "PetOutfits", {})
+end
+
+-- ペットのモデルに着せ替えアイテムを足す
+local function dressPet(m: Model, petId: string)
+	local anchors = PET_ANCHORS[petId]
+	local outfit = petOutfits()[petId]
+	if not anchors or type(outfit) ~= "table" then
+		return
+	end
+	for slot, itemId in pairs(outfit) do
+		local anchor = anchors[slot]
+		local build = PET_ITEMS[itemId]
+		if anchor and build then
+			local sc = anchors.s
+			build(function(size: Vector3, pos: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?, rot: CFrame?)
+				local p = Instance.new("Part")
+				p.Anchored = true
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+				if shape then
+					p.Shape = shape
+				end
+				p.Size = size * sc
+				p.Color = color
+				p.Material = material or Enum.Material.SmoothPlastic
+				p:SetAttribute("Offset", CFrame.new(anchor + pos * sc) * (rot or CFrame.identity))
+				p.Parent = m
+				return p
+			end)
+		end
+	end
+end
+
 local petModel: Model? = nil
 local petParts: { Part } = {}
 local petFly = false
@@ -1667,13 +1793,17 @@ local function updatePetNameTag()
 end
 player:GetAttributeChangedSignal("PetNames"):Connect(updatePetNameTag)
 
+local currentPetId = ""
 local function setPet(id: string)
 	if petModel then
 		petModel:Destroy()
 		petModel = nil
 	end
 	table.clear(petParts)
-	petPos = nil
+	if id ~= currentPetId then
+		petPos = nil -- 着せ替えで作り直すときは、その場所のまま
+	end
+	currentPetId = id
 	petNameTag = nil
 	local shape = PET_SHAPES[id]
 	if not shape then
@@ -1682,6 +1812,7 @@ local function setPet(id: string)
 	local m = Instance.new("Model")
 	m.Name = "IhenDanchiPet"
 	shape.build(m)
+	dressPet(m, id)
 	for _, p in ipairs(m:GetChildren()) do
 		if p:IsA("BasePart") then
 			p.CastShadow = false
@@ -1694,7 +1825,8 @@ local function setPet(id: string)
 	tag.Name = "NameTag"
 	tag.Adornee = petParts[1]
 	tag.Size = UDim2.new(0, 160, 0, 26)
-	tag.StudsOffset = Vector3.new(0, if petFly then 1.2 else 1.9, 0)
+	local hasHat = (petOutfits()[id] or {}).head ~= nil
+	tag.StudsOffset = Vector3.new(0, (if petFly then 1.2 else 1.9) + (if hasHat then 0.5 else 0), 0)
 	tag.MaxDistance = 40
 	tag.LightInfluence = 0
 	tag.Parent = m
@@ -1772,6 +1904,9 @@ end)
 player:GetAttributeChangedSignal("Pet"):Connect(function()
 	setPet(player:GetAttribute("Pet") or "")
 end)
+player:GetAttributeChangedSignal("PetOutfits"):Connect(function()
+	setPet(player:GetAttribute("Pet") or "")
+end)
 setPet(player:GetAttribute("Pet") or "")
 
 -- ペット一覧のパネル
@@ -1803,6 +1938,7 @@ petLayout.Parent = petScroll
 
 local petRows = {}
 local openNameDialog: (string) -> ()
+local openDressDialog: (string) -> ()
 local function addPetRow(order: number, id: string, name: string, desc: string)
 	local row = Instance.new("Frame")
 	row.LayoutOrder = order
@@ -1813,14 +1949,14 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 	row.Parent = petScroll
 	local nameLabel = label(row, {
 		Position = UDim2.new(0, 10, 0, 5),
-		Size = UDim2.new(1, -220, 0, 22),
+		Size = UDim2.new(1, -290, 0, 22),
 		Text = name,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 8,
 	})
 	local descLabel = label(row, {
 		Position = UDim2.new(0, 10, 0, 29),
-		Size = UDim2.new(1, -220, 0, 16),
+		Size = UDim2.new(1, -290, 0, 16),
 		Font = Enum.Font.Gotham,
 		Text = desc,
 		TextColor3 = DIM,
@@ -1845,6 +1981,17 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 	nameButton.Activated:Connect(function()
 		openNameDialog(id)
 	end)
+	local dressButton = smallButton(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -212, 0.5, 0),
+		Size = UDim2.new(0, 64, 0, 36),
+		Text = "着せ替え",
+		ZIndex = 8,
+		Visible = false,
+	})
+	dressButton.Activated:Connect(function()
+		openDressDialog(id)
+	end)
 	button.Activated:Connect(function()
 		local r = petRows[id]
 		if r.unlocked and player:GetAttribute("Pet") ~= id then
@@ -1855,7 +2002,7 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 			selectShopTab("pets")
 		end
 	end)
-	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, nameButton = nameButton, unlocked = false }
+	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, nameButton = nameButton, dressButton = dressButton, unlocked = false }
 end
 addPetRow(0, "", "連れて行かない", "ひとりで見回る")
 for i, def in ipairs(petList) do
@@ -1880,6 +2027,7 @@ local function updatePets()
 		local custom = names[def.id]
 		r.name.Text = if custom and r.unlocked then ("%s（%s）"):format(custom, def.name) elseif r.unlocked or def.pass then def.name else "？？？"
 		r.nameButton.Visible = r.unlocked
+		r.dressButton.Visible = r.unlocked
 		r.desc.Text = if r.unlocked then def.desc else ("条件：%s"):format(def.requiresText)
 		r.name.TextColor3 = if r.unlocked then WHITE else DIM
 	end
@@ -2013,9 +2161,161 @@ end)
 nameCancel.Activated:Connect(function()
 	nameDialog.Visible = false
 end)
+-- 着せ替えの小窓
+local petItems = decodeAttr(remote, "PetItems", {})
+local SLOT_NAMES = { head = "頭", neck = "首", face = "顔" }
+local dressDialog = nameDialog:Clone()
+dressDialog.Name = "DressDialog"
+for _, c in ipairs(dressDialog:GetChildren()) do
+	if not c:IsA("UIStroke") then
+		c:Destroy()
+	end
+end
+dressDialog.Size = UDim2.fromScale(0.9, 0.86)
+dressDialog.Parent = petPanel
+local dressTitle = label(dressDialog, {
+	Position = UDim2.fromScale(0.05, 0.03),
+	Size = UDim2.fromScale(0.6, 0.08),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 21,
+})
+local dressClose = smallButton(dressDialog, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(0.96, 0.025),
+	Size = UDim2.fromScale(0.2, 0.08),
+	Text = "閉じる",
+	ZIndex = 21,
+})
+dressClose.Activated:Connect(function()
+	dressDialog.Visible = false
+end)
+local dressScroll = Instance.new("ScrollingFrame")
+dressScroll.BackgroundTransparency = 1
+dressScroll.BorderSizePixel = 0
+dressScroll.Position = UDim2.fromScale(0.05, 0.14)
+dressScroll.Size = UDim2.fromScale(0.9, 0.82)
+dressScroll.ScrollBarThickness = 6
+dressScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+dressScroll.CanvasSize = UDim2.new()
+dressScroll.ZIndex = 21
+dressScroll.Parent = dressDialog
+local dressLayout = Instance.new("UIListLayout")
+dressLayout.SortOrder = Enum.SortOrder.LayoutOrder
+dressLayout.Padding = UDim.new(0, 5)
+dressLayout.Parent = dressScroll
+
+local dressingId = ""
+local dressRows = {}
+for i, it in ipairs(petItems) do
+	local row = Instance.new("Frame")
+	row.LayoutOrder = i
+	row.Size = UDim2.new(1, -10, 0, 40)
+	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	row.BorderSizePixel = 0
+	row.ZIndex = 22
+	row.Parent = dressScroll
+	local nameLabel = label(row, {
+		Position = UDim2.new(0, 10, 0, 3),
+		Size = UDim2.new(1, -150, 0, 19),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 23,
+	})
+	local note = label(row, {
+		Position = UDim2.new(0, 10, 0, 23),
+		Size = UDim2.new(1, -150, 0, 14),
+		Font = Enum.Font.Gotham,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 23,
+	})
+	local b = smallButton(row, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.new(0, 124, 0, 30),
+		Text = "",
+		ZIndex = 23,
+	})
+	local entry = { def = it, name = nameLabel, note = note, button = b, row = row, state = "" }
+	b.Activated:Connect(function()
+		if entry.state == "wear" then
+			remote:FireServer("petOutfit", { pet = dressingId, slot = it.slot, item = it.id })
+		elseif entry.state == "worn" then
+			remote:FireServer("petOutfit", { pet = dressingId, slot = it.slot, item = "" })
+		elseif entry.state == "shop" then
+			dressDialog.Visible = false
+			openPanel(shopPanel)
+			selectShopTab("pets")
+		end
+	end)
+	dressRows[i] = entry
+end
+
+local function updateDress()
+	if not dressDialog.Visible then
+		return
+	end
+	local got = decodeAttr(player, "Achievements", {})
+	local outfit = petOutfits()[dressingId] or {}
+	local anchors = PET_ANCHORS[dressingId] or {}
+	for _, e in ipairs(dressRows) do
+		local it = e.def
+		local owned = if it.pass then player:GetAttribute("Pass_" .. it.pass) == true else (it.requires == nil or got[it.requires] ~= nil)
+		local fits = anchors[it.slot] ~= nil
+		local worn = outfit[it.slot] == it.id
+		e.name.Text = ("［%s］%s"):format(SLOT_NAMES[it.slot] or it.slot, it.name)
+		e.name.TextColor3 = if owned then WHITE else DIM
+		if not owned then
+			e.state = if it.pass then "shop" else ""
+			e.note.Text = "条件：" .. it.requiresText
+			e.button.Text = if it.pass then "ショップへ" else "まだ"
+		elseif not fits then
+			e.state = ""
+			e.note.Text = "このペットには付けられません"
+			e.button.Text = "—"
+		elseif worn then
+			e.state = "worn"
+			e.note.Text = "付けています（押すと外す）"
+			e.button.Text = "外す"
+		else
+			e.state = "wear"
+			e.note.Text = if it.pass then "おしゃれセット" else "持っています"
+			e.button.Text = "付ける"
+		end
+		e.button.BackgroundColor3 = if e.state == "wear" then Color3.fromRGB(150, 30, 26)
+			elseif e.state == "worn" then Color3.fromRGB(110, 90, 40)
+			elseif e.state == "shop" then Color3.fromRGB(60, 50, 30)
+			else Color3.fromRGB(40, 40, 46)
+		e.row.BackgroundColor3 = if worn then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
+	end
+end
+
+openDressDialog = function(id: string)
+	dressingId = id
+	nameDialog.Visible = false
+	local petName = id
+	for _, d in ipairs(petList) do
+		if d.id == id then
+			petName = d.name
+		end
+	end
+	dressTitle.Text = ("%sの着せ替え"):format(petNames()[id] or petName)
+	dressDialog.Visible = true
+	updateDress()
+	-- 着せ替えた姿が見えるよう、選んだペットを連れて行く
+	if player:GetAttribute("Pet") ~= id then
+		remote:FireServer("equipPet", id)
+	end
+end
+player.AttributeChanged:Connect(function(name)
+	if name == "PetOutfits" or name == "Achievements" or name:sub(1, 5) == "Pass_" then
+		updateDress()
+	end
+end)
+
 petPanel:GetPropertyChangedSignal("Visible"):Connect(function()
 	if not petPanel.Visible then
 		nameDialog.Visible = false
+		dressDialog.Visible = false
 	end
 end)
 
