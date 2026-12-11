@@ -21,6 +21,7 @@ export type RaceClient = typeof(setmetatable(
 		timeLabel: TextLabel,
 		hintLabel: TextLabel,
 		result: Frame,
+		resultPending: boolean,
 		goTime: number?,
 		scripted: boolean,
 		throttlePressedAt: number?,
@@ -92,8 +93,7 @@ function RaceClient.new(): RaceClient
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RaceUi"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = 5
 
 	local countdownLabel = label(gui, {
@@ -207,6 +207,7 @@ function RaceClient.new(): RaceClient
 		timeLabel = timeLabel,
 		hintLabel = hintLabel,
 		result = result,
+		resultPending = false,
 		goTime = nil,
 		scripted = false,
 		throttlePressedAt = nil,
@@ -238,6 +239,8 @@ function RaceClient.new(): RaceClient
 			self:_onStatus(message)
 		elseif message.kind == "Finish" then
 			self:_onFinish(message)
+		elseif message.kind == "Cancelled" then
+			self:_clearRace()
 		elseif message.kind == "Queue" then
 			self.menu.Visible = false
 			self.queuePanel.Visible = true
@@ -264,6 +267,7 @@ end
 
 function RaceClient._onCountdown(self: RaceClient, message: any)
 	self.goTime = message.goTime
+	self.resultPending = false
 	self.menu.Visible = false
 	self.queuePanel.Visible = false
 	if message.mode == "multi" or message.mode == "solo" then
@@ -341,8 +345,18 @@ local function resultButton(parent: Instance, text: string, position: UDim2, col
 	return button
 end
 
-function RaceClient._onFinish(self: RaceClient, message: any)
+function RaceClient._clearRace(self: RaceClient)
 	self.goTime = nil
+	self.countdownLabel.Text = ""
+	self.positionLabel.Text = ""
+	self.lapLabel.Text = ""
+	self.timeLabel.Text = ""
+	self:_hideHint()
+end
+
+function RaceClient._onFinish(self: RaceClient, message: any)
+	self:_clearRace()
+	self.resultPending = true
 	-- 走りの記録をサーバーに報告(デイリーミッションの進行に使う)
 	self.remote:FireServer({
 		kind = "RaceStats",
@@ -350,7 +364,6 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 		nitro = self.nitroUses,
 		perfect = self.perfectStart,
 	})
-	self:_hideHint()
 	self.countdownLabel.Text = if message.position == 1 then "WIN!" else "FINISH"
 	self.countdownLabel.TextColor3 = if message.position == 1 then Color3.fromRGB(255, 210, 60) else Color3.new(1, 1, 1)
 	task.delay(1.6, function()
@@ -460,6 +473,10 @@ function RaceClient._onFinish(self: RaceClient, message: any)
 
 	-- コインはカウントアップで見せる
 	task.delay(0.8, function()
+		if not self.resultPending then
+			return
+		end
+		self.resultPending = false
 		result.Visible = true
 		result.Size = UDim2.fromScale(0.36, 0.43)
 		TweenService:Create(result, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.42, 0.5) }):Play()
@@ -550,6 +567,10 @@ end
 -- カウントダウンからゴールまで
 function RaceClient.IsRacing(self: RaceClient): boolean
 	return self.goTime ~= nil
+end
+
+function RaceClient.CanOpenGarage(self: RaceClient): boolean
+	return not self:IsRacing() and not self.resultPending and not self.result.Visible
 end
 
 -- カウントダウン中は操作を止める

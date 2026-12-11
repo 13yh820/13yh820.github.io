@@ -10,6 +10,7 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local CarConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CarConfig"))
@@ -52,6 +53,7 @@ export type GarageClient = typeof(setmetatable(
 		dyno: Frame,
 		state: { [string]: any }?,
 		open: boolean,
+		restorePlayerList: boolean,
 		busy: boolean,
 		tutorialStep: string?, -- "upgrade" | "name" | "drive"
 		tab: string, -- "tune" | "cars"
@@ -303,6 +305,7 @@ function GarageClient.new(canOpen: () -> boolean): GarageClient
 		dyno = dyno,
 		state = nil,
 		open = false,
+		restorePlayerList = false,
 		busy = false,
 		tutorialStep = nil,
 		tab = "tune",
@@ -374,6 +377,9 @@ end
 
 function GarageClient.SetTopBarVisible(self: GarageClient, visible: boolean)
 	self.topBar.Visible = visible
+	if not visible then
+		self.offerFrame.Visible = false
+	end
 end
 
 function GarageClient._orbit(self: GarageClient, dt: number): CFrame?
@@ -396,6 +402,11 @@ function GarageClient.Open(self: GarageClient)
 		return
 	end
 	self.open = true
+	-- 右上の標準プレイヤーリストがガレージのタブを覆うのを防ぐ。
+	self.restorePlayerList = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList)
+	if self.restorePlayerList then
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	end
 	self.panel.Visible = true
 	self.garageButton.Text = "閉じる"
 	self.panel.Position = UDim2.fromScale(1.4, 0.54)
@@ -423,6 +434,9 @@ function GarageClient.Close(self: GarageClient)
 		return
 	end
 	self.open = false
+	if self.restorePlayerList then
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
+	end
 	self.garageButton.Text = if self.state and (self.state.missionsClaimable or 0) > 0 then "ガレージ ●" else "ガレージ"
 	self.panel.Visible = false
 	self.dyno.Visible = false
@@ -1098,6 +1112,10 @@ function GarageClient._promptRobux(self: GarageClient, kind: string, key: string
 		self:_showToast("この商品は準備中です", COLORS.muted, 2)
 		return
 	end
+	local state = self:_call({ action = "CheckPurchase", kind = kind, key = key })
+	if not state or not self.canOpen() then
+		return
+	end
 	local player = Players.LocalPlayer
 	if kind == "pass" then
 		MarketplaceService:PromptGamePassPurchase(player, def.id)
@@ -1268,8 +1286,8 @@ end
 -- 期間限定オファーのポップアップ(閉じればそれで終わり。何度もしつこく出さない)
 function GarageClient._showOffer(self: GarageClient, key: string, secondsLeft: number)
 	local def = Products.DevProducts[key]
-	if not def or def.id == 0 then
-		return -- 商品IDが未設定なら出さない
+	if not def or def.id == 0 or secondsLeft <= 0 or not self.canOpen() then
+		return
 	end
 	local frame = self.offerFrame
 	for _, child in frame:GetChildren() do
@@ -1324,6 +1342,11 @@ function GarageClient._showOffer(self: GarageClient, key: string, secondsLeft: n
 		frame.Visible = false
 	end)
 	frame.Visible = true
+	task.delay(secondsLeft, function()
+		if buy.Parent == frame then
+			frame.Visible = false
+		end
+	end)
 end
 
 -- パネルの中身を状態から作り直す
@@ -1391,12 +1414,12 @@ function GarageClient._render(self: GarageClient)
 	piFill.Size = UDim2.fromScale(math.clamp(car.pi / car.maxPi, 0, 1), 1)
 
 	-- パーツ
-	local y = 0.18
+	local y = 0.17
 	for _, part in car.parts do
 		local row = Instance.new("Frame")
 		row.BackgroundColor3 = COLORS.row
 		row.Position = UDim2.fromScale(0, y)
-		row.Size = UDim2.fromScale(1, 0.105)
+		row.Size = UDim2.fromScale(1, 0.09)
 		corner(row, 0.15)
 		row.Parent = content
 
@@ -1452,7 +1475,7 @@ function GarageClient._render(self: GarageClient)
 				self:_upgrade(part)
 			end
 		end)
-		y += 0.115
+		y += 0.098
 	end
 
 	-- 限界突破
@@ -1460,7 +1483,7 @@ function GarageClient._render(self: GarageClient)
 	local lbRow = Instance.new("Frame")
 	lbRow.BackgroundColor3 = COLORS.row
 	lbRow.Position = UDim2.fromScale(0, y)
-	lbRow.Size = UDim2.fromScale(1, 0.105)
+	lbRow.Size = UDim2.fromScale(1, 0.09)
 	corner(lbRow, 0.15)
 	lbRow.Parent = content
 	if lb then
@@ -1508,7 +1531,7 @@ function GarageClient._render(self: GarageClient)
 			Text = "限界突破 MAX ★5",
 		})
 	end
-	y += 0.125
+	y += 0.1
 
 	-- 名前
 	text(content, {

@@ -8,6 +8,7 @@
 -- - Studio で「APIサービスへのアクセス」が無効なときは保存せず、セッション中だけ動かす
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -70,6 +71,7 @@ local DataService = {}
 
 local loaded: { [Player]: PlayerData } = {}
 local sessionOnly: { [Player]: boolean } = {}
+local lockIds: { [Player]: string } = {}
 local waiting: { [Player]: { thread } } = {}
 local changedCallbacks: { (Player, PlayerData) -> () } = {}
 
@@ -187,22 +189,24 @@ local function load(player: Player): (PlayerData, boolean)
 	if not store then
 		return defaultData(), true
 	end
+	-- 同じサーバーに再参加した場合も、退出前の保存と区別する。
+	local lockId = HttpService:GenerateGUID(false)
 	for attempt = 1, LOAD_ATTEMPTS do
-		local steal = attempt == LOAD_ATTEMPTS
 		local lockedByOther = false
 		local ok, result = pcall(function()
 			return (store :: DataStore):UpdateAsync(key(player), function(old)
 				local data = old or defaultData()
 				local lock = data._lock
-				if lock and lock.job ~= game.JobId and os.time() - lock.time < LOCK_TIMEOUT and not steal then
+				if lock and (lock.job ~= game.JobId or lock.id ~= lockId) and os.time() - lock.time < LOCK_TIMEOUT then
 					lockedByOther = true
 					return nil -- 書き込まずに中断
 				end
-				data._lock = { job = game.JobId, time = os.time() }
+				data._lock = { job = game.JobId, id = lockId, time = os.time() }
 				return data
 			end)
 		end)
 		if ok and result then
+			lockIds[player] = lockId
 			local data = strip(result) :: any
 			reconcile(data, defaultData())
 			return data :: PlayerData, false
@@ -216,7 +220,9 @@ local function load(player: Player): (PlayerData, boolean)
 		elseif lockedByOther then
 			warn(("[DataService] 別サーバーがデータを使用中のため待機 (%d/%d)"):format(attempt, LOAD_ATTEMPTS))
 		end
-		task.wait(RETRY_DELAY)
+		if attempt < LOAD_ATTEMPTS then
+			task.wait(RETRY_DELAY)
+		end
 	end
 	-- 読めなかった場合は保存しないモードで遊ばせる(空のデータで上書きしないため)
 	warn("[DataService] データを読み込めなかったため、このセッションは保存しません: " .. player.Name)
@@ -225,32 +231,33 @@ end
 
 local function save(player: Player, release: boolean): boolean
 	local data = loaded[player]
-	if not data or sessionOnly[player] or not store then
+	local lockId = lockIds[player]
+	if not data or not lockId or not store then
 		return false
 	end
-	data.lastSeenAt = os.time()
-	local payload = strip(data)
-	local ok, err = pcall(function()
-		(store :: DataStore):UpdateAsync(key(player), function(old)
+	local ok, result = pcall(function()
+		return (store :: DataStore):UpdateAsync(key(player), function(old)
 			local lock = old and old._lock
-			if lock and lock.job ~= game.JobId then
-				return nil -- ロックを奪われていたら書かない
+			if not lock or lock.job ~= game.JobId or lock.id ~= lockId or loaded[player] ~= data then
+				return nil -- 退出後や別セッションのデータには書き込まない
 			end
-			local out = table.clone(payload)
-			out._lock = if release then nil else { job = game.JobId, time = os.time() }
+			-- 競合による再試行でも、残高と購入履歴を同じ時点で取得する。
+			local out = strip(data)
+			out.lastSeenAt = os.time()
+			out._lock = if release then nil else { job = game.JobId, id = lockId, time = out.lastSeenAt }
 			return out
 		end)
 	end)
 	if not ok then
-		warn("[DataService] 保存失敗: " .. tostring(err))
+		warn("[DataService] 保存失敗: " .. tostring(result))
 	end
-	return ok
+	return ok and result ~= nil
 end
 
--- すぐに保存する(課金の付与直後など)。保存しないモードでは true を返す
+-- 保存なしで購入を完了できるのは Studio のテスト購入だけ。
 function DataService.SaveNow(player: Player): boolean
 	if sessionOnly[player] or not store then
-		return loaded[player] ~= nil
+		return RunService:IsStudio() and loaded[player] ~= nil
 	end
 	return save(player, false)
 end
@@ -310,6 +317,7 @@ local function onPlayerAdded(player: Player)
 		save(player, true)
 		loaded[player] = nil
 		sessionOnly[player] = nil
+		lockIds[player] = nil
 		resume(player, nil)
 		return
 	end
@@ -326,6 +334,7 @@ local function onPlayerRemoving(player: Player)
 	save(player, true)
 	loaded[player] = nil
 	sessionOnly[player] = nil
+	lockIds[player] = nil
 	resume(player, nil)
 end
 

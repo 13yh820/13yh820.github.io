@@ -51,7 +51,7 @@ VehicleEffects.StartRemoteWheels(player.UserId)
 -- レースの画面は車が作り直されても使い続ける(サーバーからの通知を取りこぼさないため)
 local race = RaceClient.new()
 local garage = GarageClient.new(function()
-	return not race:IsRacing()
+	return race:CanOpenGarage()
 end)
 race.onOpenGarage = function()
 	garage:Open()
@@ -155,7 +155,7 @@ local function startDriving(model: Model)
 			race:Update(dt, latestInput, telemetry)
 			-- レース中は上部のボタンを隠し、ガレージは閉じる
 			local racing = race:IsRacing()
-			garage:SetTopBarVisible(not racing)
+			garage:SetTopBarVisible(race:CanOpenGarage())
 			if racing and garage:IsOpen() then
 				garage:Close()
 			end

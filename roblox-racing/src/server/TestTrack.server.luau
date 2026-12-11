@@ -28,14 +28,18 @@ local function block(props: { [string]: any }): BasePart
 	return part
 end
 
--- 地面(全コースが収まる広さ)
-block({
-	Name = "Ground",
-	Size = Vector3.new(4096, 4, 4096),
-	CFrame = CFrame.new(0, -2, 0),
-	Color = Color3.fromRGB(70, 92, 62),
-	Material = Enum.Material.Grass,
-})
+-- 1パーツの上限は一辺2048 stud。4枚で全コースを支える。
+for _, x in { -1024, 1024 } do
+	for _, z in { -1024, 1024 } do
+		block({
+			Name = "Ground",
+			Size = Vector3.new(2048, 4, 2048),
+			CFrame = CFrame.new(x, -2, z),
+			Color = Color3.fromRGB(70, 92, 62),
+			Material = Enum.Material.Grass,
+		})
+	end
+end
 
 -- 2点の間に細長いパーツを置く
 local function span(a: Vector3, b: Vector3, width: number, height: number, y: number, props: { [string]: any }): BasePart

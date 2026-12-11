@@ -522,6 +522,9 @@ local function updateRace(race: Race, dt: number)
 			race.humans[player] = nil
 			if playerRace[player] == race then
 				playerRace[player] = nil
+				if player.Parent and not human.finished then
+					remote:FireClient(player, { kind = "Cancelled" })
+				end
 			end
 		end
 	end

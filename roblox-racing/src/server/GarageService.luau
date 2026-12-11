@@ -258,6 +258,17 @@ local function handle(player: Player, request: any): Result
 		if request.opened == true then
 			logFunnel(player, 5, "GarageOpened")
 		end
+	elseif action == "CheckPurchase" then
+		if type(request.kind) ~= "string" or type(request.key) ~= "string" then
+			return { ok = false, error = "不正な商品です" }
+		end
+		if RaceService.IsRacing(player) then
+			return { ok = false, error = "レース中は購入できません" }
+		end
+		local err = MonetizationService.CheckPurchase(player, data, request.kind, request.key)
+		if err then
+			return { ok = false, error = err }
+		end
 	elseif action == "Upgrade" then
 		local partId = request.part
 		local valid = false
@@ -402,6 +413,9 @@ local function handle(player: Player, request: any): Result
 		SeasonService.AddXp(player, Seasons.XpPerMission)
 	elseif action == "BuyCosmetic" or action == "EquipCosmetic" then
 		-- ラッピング・ホイール(type = "wrap" | "rim")。付け替えると車をその場で作り直す
+		if RaceService.IsRacing(player) then
+			return { ok = false, error = "レース中は付け替えられません" }
+		end
 		local kind, id = request.type, request.id
 		if (kind ~= "wrap" and kind ~= "rim") or type(id) ~= "string" then
 			return { ok = false, error = "不正な商品です" }
@@ -422,9 +436,6 @@ local function handle(player: Player, request: any): Result
 			ownedSet[id] = true
 		elseif id ~= "" and (not def or not ownedSet[id]) then
 			return { ok = false, error = "まだ持っていません" }
-		end
-		if RaceService.IsRacing(player) then
-			return { ok = false, error = "レース中は付け替えられません" }
 		end
 		-- 買ったらそのまま付ける。"" なら外す
 		if kind == "wrap" then
@@ -460,7 +471,7 @@ local function handle(player: Player, request: any): Result
 		return { ok = false, error = "不明な操作です" }
 	end
 
-	if action ~= "GetState" then
+	if action ~= "GetState" and action ~= "CheckPurchase" then
 		DataService.Changed(player)
 	end
 	local state = GarageService.BuildState(player, data)

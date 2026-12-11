@@ -12,6 +12,7 @@ local AnalyticsService = game:GetService("AnalyticsService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CarConfig = require(Shared:WaitForChild("CarConfig"))
@@ -112,6 +113,37 @@ function MonetizationService.ActiveOffers(data: DataService.PlayerData): { [stri
 	return offers
 end
 
+local function canSavePurchase(player: Player): boolean
+	return not DataService.IsSessionOnly(player) or RunService:IsStudio()
+end
+
+-- ショップを開いたまま期限を過ぎた場合も、購入画面を開く直前に再判定する。
+-- 決済済みのレシートは配信が遅れても付与するため、ここでは購入開始だけを制限する。
+function MonetizationService.CheckPurchase(player: Player, data: DataService.PlayerData, kind: string, key: string): string?
+	if not canSavePurchase(player) then
+		return "データを保存できないため、入り直してから購入してください"
+	end
+	if kind == "pass" then
+		local pass = Products.GamePasses[key]
+		if not pass or pass.id == 0 then
+			return "このパスは購入できません"
+		end
+		return if MonetizationService.HasPass(player, key) then "購入済みです" else nil
+	end
+	local product = Products.DevProducts[key]
+	if kind ~= "product" or not product or product.id == 0 then
+		return "この商品は購入できません"
+	end
+	if key == "SeasonPass" or key == "SeasonPassPlus" then
+		if SeasonService.BuildState(data).premium then
+			return "今シーズンのパスは購入済みです"
+		end
+	elseif not product.gems and not MonetizationService.ActiveOffers(data)[key] then
+		return "このオファーは終了しました"
+	end
+	return nil
+end
+
 -- ショップ画面用の状態
 function MonetizationService.BuildShopState(player: Player, data: DataService.PlayerData): { [string]: any }
 	local passes = {}
@@ -131,7 +163,8 @@ end
 -- オファーをポップアップで出す(期限内・回数制限内のときだけ)
 function MonetizationService.Offer(player: Player, key: string)
 	local data = DataService.Get(player)
-	if not data then
+	local product = Products.DevProducts[key]
+	if not data or not product or product.id == 0 or not canSavePurchase(player) then
 		return
 	end
 	local offers = MonetizationService.ActiveOffers(data)
@@ -219,8 +252,8 @@ local function processReceipt(info: { [string]: any }): Enum.ProductPurchaseDeci
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local data = DataService.Get(player)
-	if not data then
+	local data = DataService.Wait(player)
+	if not data or not canSavePurchase(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local purchaseId = tostring(info.PurchaseId)

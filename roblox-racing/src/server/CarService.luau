@@ -215,12 +215,16 @@ local function removeCar(player: Player)
 end
 
 local function spawnCar(player: Player, character: Model, atCFrame: CFrame?)
-	removeCar(player)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	local data = DataService.Wait(player)
-	if not data or not character.Parent then
+	-- CharacterAdded の直後はまだ Workspace に配置されていないことがある。
+	while player.Parent and player.Character == character and not character:IsDescendantOf(workspace) do
+		RunService.Heartbeat:Wait()
+	end
+	if not data or not player.Parent or player.Character ~= character or not humanoid.Parent then
 		return
 	end
+	removeCar(player)
 	local carId, stats = CarService.ComputeSelectedStats(data)
 	local owned = data.cars[carId] or DataService.NewCar()
 	local paint = CarConfig.Paints[owned.paint] or CarConfig.Paints[1]
@@ -247,6 +251,10 @@ local function spawnCar(player: Player, character: Model, atCFrame: CFrame?)
 	prepareCharacter(character)
 	driverSeat:Sit(humanoid)
 	task.wait() -- SeatWeld が作られてから所有権を渡す
+	if not player.Parent or player.Character ~= character or not chassis.Parent then
+		model:Destroy()
+		return
+	end
 	chassis:SetNetworkOwner(player)
 
 	records[player] = {
