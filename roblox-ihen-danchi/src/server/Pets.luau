@@ -34,6 +34,8 @@ Pets.LIST = {
 	-- ショップで買えるペット
 	{ id = "bat", name = "こうもり", desc = "天井の近くをぱたぱた飛ぶ", pass = "pet_bat", requiresText = "ショップで買える" },
 	{ id = "maneki", name = "まねきねこ", desc = "片手を上げて、いいことを招く", pass = "pet_maneki", requiresText = "ショップで買える" },
+	-- ガチャで出るペット
+	{ id = "hitodama", name = "ひとだま", desc = "青白く燃えながら、ふわりとついてくる", gacha = true, requiresText = "ガチャ（SSR）" },
 	{ id = "jelly", name = "くらげ", desc = "ほんのり光りながら宙をただよう", pass = "pet_jelly", requiresText = "ショップで買える" },
 }
 
@@ -60,6 +62,13 @@ Pets.ITEMS = {
 	{ id = "halo", slot = "head", name = "天使の輪", passes = { "item_halo" }, requiresText = "ショップ限定" },
 	{ id = "headphones", slot = "head", name = "ヘッドホン", passes = { "item_headphones" }, requiresText = "ショップ限定" },
 	{ id = "bandana", slot = "neck", name = "バンダナ", passes = { "item_bandana" }, requiresText = "ショップ限定" },
+	-- ガチャで出るアイテム
+	{ id = "leaf", slot = "head", name = "葉っぱ", gacha = true, requiresText = "ガチャ" },
+	{ id = "starclip", slot = "head", name = "星の髪かざり", gacha = true, requiresText = "ガチャ" },
+	{ id = "choker", slot = "neck", name = "チョーカー", gacha = true, requiresText = "ガチャ" },
+	{ id = "monocle", slot = "face", name = "片めがね", gacha = true, requiresText = "ガチャ" },
+	{ id = "pumpkin", slot = "head", name = "かぼちゃ帽子", gacha = true, requiresText = "ガチャ" },
+	{ id = "boa", slot = "neck", name = "羽のえりまき", gacha = true, requiresText = "ガチャ" },
 	{ id = "heartglasses", slot = "face", name = "ハートめがね", passes = { "item_heartglasses" }, requiresText = "ショップ限定" },
 }
 local itemById = {}
@@ -92,6 +101,9 @@ local function isUnlocked(player: Player, data, id: string): boolean
 	if def.pass then
 		return ownsPass(player, def.pass)
 	end
+	if def.gacha then
+		return data.gacha.pets[id] == true
+	end
 	return def.requires == nil or data.achievements[def.requires] ~= nil
 end
 
@@ -115,6 +127,9 @@ end
 
 ---------------------------------------------------------------- 着せ替え
 local function itemUnlocked(player: Player, data, item): boolean
+	if item.gacha then
+		return data.gacha.items[item.id] == true
+	end
 	if item.passes then
 		for _, key in ipairs(item.passes) do
 			if ownsPass(player, key) then
@@ -250,12 +265,12 @@ function Pets.init(remote: RemoteEvent)
 	end)
 	local list = {}
 	for _, p in ipairs(Pets.LIST) do
-		table.insert(list, { id = p.id, name = p.name, desc = p.desc, requires = p.requires, pass = p.pass, requiresText = p.requiresText })
+		table.insert(list, { id = p.id, name = p.name, desc = p.desc, requires = p.requires, pass = p.pass, gacha = p.gacha, requiresText = p.requiresText })
 	end
 	remote:SetAttribute("PetList", HttpService:JSONEncode(list))
 	local items = {}
 	for _, it in ipairs(Pets.ITEMS) do
-		table.insert(items, { id = it.id, slot = it.slot, name = it.name, requires = it.requires, passes = it.passes, requiresText = it.requiresText })
+		table.insert(items, { id = it.id, slot = it.slot, name = it.name, requires = it.requires, passes = it.passes, gacha = it.gacha, requiresText = it.requiresText })
 	end
 	remote:SetAttribute("PetItems", HttpService:JSONEncode(items))
 end

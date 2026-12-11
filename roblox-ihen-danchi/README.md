@@ -27,7 +27,8 @@ roblox-ihen-danchi/
    │  ├─ LoginBonus.luau         … ModuleScript：ログインボーナス（7日で1周）
    │  ├─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
    │  ├─ Events.luau             … ModuleScript：期間限定イベントの予定と効果
-   │  └─ Pets.luau               … ModuleScript：ペットの一覧と仲間になる条件
+   │  ├─ Pets.luau               … ModuleScript：ペットの一覧と仲間になる条件
+   │  └─ Gacha.luau              … ModuleScript：ガチャ（景品・排出率・交換所）
    └─ client/
       └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
@@ -54,10 +55,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `FriendInvite`（`FriendInvite.luau`）
    - **ModuleScript** … 名前 `Events`（`Events.luau`）
    - **ModuleScript** … 名前 `Pets`（`Pets.luau`）
+   - **ModuleScript** … 名前 `Gacha`（`Gacha.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events`、`Pets` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events`、`Pets`、`Gacha` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -386,6 +388,32 @@ DataStore を使うには、次の2つが必要です。
 - 文字フィルターは Studio では動かないことがあるので、公開したゲームで確かめてください
 ペットを増やすときは、`Pets.luau` の `LIST` に1行足し、`UI.client.luau` の `PET_SHAPES` に同じIDで形を書きます。
 買えるペットにするときは、さらに `Shop.luau` の `PASSES` に `pet = "ペットのID"` を付けたゲームパスを足し、`Pets.luau` の行に `pass = "ゲームパスのkey"` を付けます。
+
+## ガチャ（団地のふくびき）
+タイトル画面の「ガチャ」から、ガチャ券1枚で1回（10枚で10回）ひけます。
+
+| レア度 | 景品 | 排出率 | かぶったとき | 交換所 |
+|---|---|---|---|---|
+| N | お守り×1 | 50% | — | — |
+| R | 葉っぱ／星の髪かざり（頭） | 9% ずつ | かけら+1 | かけら5 |
+| R | チョーカー（首）／片めがね（顔） | 8.5% ずつ | かけら+1 | かけら5 |
+| SR | かぼちゃ帽子（頭）／羽のえりまき（首） | 6% ずつ | かけら+3 | かけら15 |
+| SSR | ペット「ひとだま」 | 3% | かけら+10 | かけら40 |
+
+- **ガチャ券の入手**：無料（その日はじめてのクリアで1枚、デイリーミッション3つ達成で1枚）／有料（ガチャ券、ガチャ券×10+1）
+- 持っているものが出たら「かけら」になり、交換所で好きな景品と交換できます（出なくても必ず手に入る道を用意）
+- いくつかそろえると特別な景品がもらえる「コンプガチャ」は、日本の法律（景品表示法）で禁止されているので入れていません
+- 景品と排出率は `Gacha.luau` の `PRIZES` で変えられます（合計が100%でないとエラーで止まります）
+
+### Roblox の決まり（有料ランダムアイテム）について
+ガチャ券は Robux で買えて、ランダムな景品に使えるので、Roblox の「有料ランダムアイテム」にあたります。
+- **ひく前に排出率を見せる** → ガチャ画面の左側に、`PRIZES` の確率をそのまま常に表示しています
+- **国や年齢によって買えない人がいる** → `PolicyService` で調べて、その人には券の購入ボタンを出しません（無料の券は使えます）。調べられなかったときも買えない扱いにしています
+- **公開するとき** は、Creator Dashboard の「エクスペリエンスの質問票」で、有料ランダムアイテムがあると答えてください
+- 最新の決まりは Roblox の公式ドキュメントで確認してください
+
+### 公開前に設定すること
+Creator Dashboard でデベロッパープロダクトを2つ作り、IDを `Shop.luau` の `ticket1`・`ticket10` の `id = 0` に貼ります。
 
 ## アイコンとサムネイル
 

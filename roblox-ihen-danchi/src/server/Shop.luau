@@ -85,6 +85,24 @@ Shop.PRODUCTS = {
 		name = "お守り ×3",
 		desc = "お守り3個のおトクなセット",
 	},
+	-- ガチャ券（ランダムなものに使えるので、Roblox の決まりで「有料ランダムアイテム」になる。
+	-- 国や年齢によって買えない人がいるため、その人にはショップに出さない。Gacha.luau 参照）
+	{
+		key = "ticket1",
+		id = 0, -- ← デベロッパープロダクトID
+		tickets = 1,
+		random = true,
+		name = "ガチャ券",
+		desc = "ガチャを1回ひける（排出率はガチャ画面に表示）",
+	},
+	{
+		key = "ticket10",
+		id = 0, -- ← デベロッパープロダクトID
+		tickets = 11,
+		random = true,
+		name = "ガチャ券 ×10（+1）",
+		desc = "10枚買うと1枚おまけ",
+	},
 }
 
 -- ゲームパスを買い終えたときに呼ばれる（GameServer で設定する）
@@ -137,10 +155,14 @@ local function processReceipt(info)
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- 付与済み
 	end
 
-	data.charms += product.charms
+	local charms = product.charms or 0
+	local tickets = product.tickets or 0
+	data.charms += charms
+	data.gacha.tickets += tickets
 	PlayerData.addReceipt(data, info.PurchaseId)
 	if not PlayerData.save(player) then
-		data.charms -= product.charms
+		data.charms -= charms
+		data.gacha.tickets -= tickets
 		PlayerData.removeReceipt(data, info.PurchaseId)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -153,8 +175,8 @@ function Shop.init(remote: RemoteEvent)
 	local function strip(list)
 		local out = {}
 		for _, item in ipairs(list) do
-			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet, item = item.item,
-				tab = if item.pet then "pets" elseif item.item or item.dress then "dress" else "items" })
+			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet, item = item.item, random = item.random,
+				tab = if item.random then "gacha" elseif item.pet then "pets" elseif item.item or item.dress then "dress" else "items" })
 		end
 		return out
 	end

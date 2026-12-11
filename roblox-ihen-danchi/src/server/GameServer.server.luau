@@ -25,6 +25,7 @@ local LoginBonus = require(script.Parent.LoginBonus)
 local FriendInvite = require(script.Parent.FriendInvite)
 local Events = require(script.Parent.Events)
 local Pets = require(script.Parent.Pets)
+local Gacha = require(script.Parent.Gacha)
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -452,6 +453,7 @@ local function transition(player: Player, choice: "forward" | "back")
 			Achievements.award(player, "clear_fast")
 		end
 		recordProgress(player, "clear")
+		Gacha.onClear(player)
 		if not assisted then
 			recordProgress(player, "clearNoCharm")
 		end
@@ -709,6 +711,7 @@ LoginBonus.init(remote)
 FriendInvite.init(remote)
 Events.init(remote)
 Pets.init(remote)
+Gacha.init(remote)
 -- ペットのゲームパスを買ったら、すぐに連れて行く
 -- 着せ替えアイテムを買ったら、いま連れているペットにすぐ付ける
 Shop.onPassPurchased = function(player, pass)
@@ -740,6 +743,7 @@ local function onPlayer(player: Player)
 		FriendInvite.onLoaded(player)
 		Events.publishPlayer(player)
 		Pets.publish(player)
+		Gacha.checkPolicy(player)
 	end)
 	player:SetAttribute("CharmEnabled", true)
 	local function onCharacter(character: Model)
@@ -768,6 +772,14 @@ remote.OnServerEvent:Connect(function(player, action, value)
 			data.settings = clean
 			PlayerData.markDirty(player)
 		end
+		return
+	end
+	if action == "gachaPull" then
+		Gacha.pull(player, value)
+		return
+	end
+	if action == "gachaExchange" then
+		Gacha.exchange(player, value)
 		return
 	end
 	if action == "petOutfit" then

@@ -14,6 +14,7 @@ local Players = game:GetService("Players")
 local PlayerData = require(script.Parent.PlayerData)
 local Achievements = require(script.Parent.Achievements)
 local Events = require(script.Parent.Events)
+local Gacha = require(script.Parent.Gacha)
 
 local DailyMissions = {}
 
@@ -159,6 +160,7 @@ function DailyMissions.record(player: Player, event: string, value: number?)
 					desc = "また明日も見回りにきてください",
 				})
 			end
+			task.delay(4, Gacha.addTickets, player, 1, "デイリーミッションを3つ達成")
 			if Achievements.addStat(player, "dailyDays") >= 7 then
 				Achievements.award(player, "daily_7")
 			end

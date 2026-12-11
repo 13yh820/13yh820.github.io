@@ -229,7 +229,7 @@ local function makeButton(name: string, text: string, y: number): TextButton
 	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
 	b.Position = UDim2.fromScale(0, y)
-	b.Size = UDim2.fromScale(0.75, 0.044)
+	b.Size = UDim2.fromScale(0.75, 0.04)
 	b.Font = Enum.Font.GothamBold
 	b.Text = "  " .. text
 	b.TextColor3 = DIM
@@ -266,14 +266,15 @@ local function makeButton(name: string, text: string, y: number): TextButton
 end
 
 local startButton = makeButton("Start", "はじめる", 0.495)
-local howButton = makeButton("HowTo", "あそびかた", 0.545)
-local dailyButton = makeButton("Daily", "デイリーミッション", 0.595)
-local rankButton = makeButton("Ranking", "ランキング", 0.645)
-local shopButton = makeButton("Shop", "ショップ", 0.695)
-local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.745)
-local achButton = makeButton("Achievements", "実績", 0.795)
-local petButton = makeButton("Pets", "ペット", 0.845)
-local settingsButton = makeButton("Settings", "設定", 0.895)
+local howButton = makeButton("HowTo", "あそびかた", 0.54)
+local dailyButton = makeButton("Daily", "デイリーミッション", 0.585)
+local rankButton = makeButton("Ranking", "ランキング", 0.63)
+local shopButton = makeButton("Shop", "ショップ", 0.675)
+local gachaButton = makeButton("Gacha", "ガチャ", 0.72)
+local bookButton = makeButton("Encyclopedia", "異変図鑑", 0.765)
+local achButton = makeButton("Achievements", "実績", 0.81)
+local petButton = makeButton("Pets", "ペット", 0.855)
+local settingsButton = makeButton("Settings", "設定", 0.9)
 startButton.Modal = true -- 一人称視点でもマウスカーソルを使えるようにする
 
 local recordLabel = label(column, {
@@ -763,8 +764,10 @@ do
 		end
 	end
 	for _, product in ipairs(shopConfig.products) do
-		i += 1
-		addShopRow(product, "product", i)
+		if product.tab ~= "gacha" then -- ガチャ券はガチャ画面で売る
+			i += 1
+			addShopRow(product, "product", i)
+		end
 	end
 end
 label(petPage, {
@@ -784,103 +787,106 @@ end)
 updateShop()
 
 ---------------------------------------------------------------- 異変図鑑
-local anomalyList = decodeAttr(remote, "AnomalyList", {})
-local bookPanel = newPanel("EncyclopediaPanel", "異変図鑑")
-local bookCount = label(bookPanel, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(0.93, 0.07),
-	Size = UDim2.fromScale(0.3, 0.07),
-	Font = Enum.Font.Gotham,
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	ZIndex = 6,
-})
-
-local bookScroll = Instance.new("ScrollingFrame")
-bookScroll.Name = "List"
-bookScroll.BackgroundTransparency = 1
-bookScroll.BorderSizePixel = 0
-bookScroll.Position = UDim2.fromScale(0.07, 0.17)
-bookScroll.Size = UDim2.fromScale(0.86, 0.62)
-bookScroll.ScrollBarThickness = 6
-bookScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-bookScroll.CanvasSize = UDim2.new()
-bookScroll.ZIndex = 6
-bookScroll.Parent = bookPanel
-local bookLayout = Instance.new("UIListLayout")
-bookLayout.SortOrder = Enum.SortOrder.LayoutOrder
-bookLayout.Padding = UDim.new(0, 4)
-bookLayout.Parent = bookScroll
-
-local bookEntries = {}
-for i, a in ipairs(anomalyList) do
-	local l = label(bookScroll, {
-		LayoutOrder = i,
-		Size = UDim2.new(1, -10, 0, 26),
+local bookPanel
+do
+	local anomalyList = decodeAttr(remote, "AnomalyList", {})
+	bookPanel = newPanel("EncyclopediaPanel", "異変図鑑")
+	local bookCount = label(bookPanel, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.93, 0.07),
+		Size = UDim2.fromScale(0.3, 0.07),
 		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
+	})
+
+	local bookScroll = Instance.new("ScrollingFrame")
+	bookScroll.Name = "List"
+	bookScroll.BackgroundTransparency = 1
+	bookScroll.BorderSizePixel = 0
+	bookScroll.Position = UDim2.fromScale(0.07, 0.17)
+	bookScroll.Size = UDim2.fromScale(0.86, 0.62)
+	bookScroll.ScrollBarThickness = 6
+	bookScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	bookScroll.CanvasSize = UDim2.new()
+	bookScroll.ZIndex = 6
+	bookScroll.Parent = bookPanel
+	local bookLayout = Instance.new("UIListLayout")
+	bookLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bookLayout.Padding = UDim.new(0, 4)
+	bookLayout.Parent = bookScroll
+
+	local bookEntries = {}
+	for i, a in ipairs(anomalyList) do
+		local l = label(bookScroll, {
+			LayoutOrder = i,
+			Size = UDim2.new(1, -10, 0, 26),
+			Font = Enum.Font.Gotham,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 7,
+		})
+		bookEntries[a.id] = { label = l, index = i, desc = a.desc, event = a.event }
+	end
+
+	-- パスを持っていない人向けの案内
+	local bookLocked = Instance.new("Frame")
+	bookLocked.Name = "Locked"
+	bookLocked.BackgroundTransparency = 1
+	bookLocked.Position = UDim2.fromScale(0.07, 0.25)
+	bookLocked.Size = UDim2.fromScale(0.86, 0.5)
+	bookLocked.ZIndex = 6
+	bookLocked.Parent = bookPanel
+	label(bookLocked, {
+		Size = UDim2.fromScale(1, 0.5),
+		Font = Enum.Font.Gotham,
+		Text = "引き返して見つけた異変は、自動で記録されています。\n「異変図鑑」ゲームパスで、その内容を見返せます。",
 		ZIndex = 7,
 	})
-	bookEntries[a.id] = { label = l, index = i, desc = a.desc, event = a.event }
-end
+	local bookBuy = smallButton(bookLocked, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.65),
+		Size = UDim2.fromScale(0.45, 0.22),
+		Text = "ショップを見る",
+	})
+	bookBuy.Activated:Connect(function()
+		bookPanel.Visible = false
+		shopPanel.Visible = true
+	end)
 
--- パスを持っていない人向けの案内
-local bookLocked = Instance.new("Frame")
-bookLocked.Name = "Locked"
-bookLocked.BackgroundTransparency = 1
-bookLocked.Position = UDim2.fromScale(0.07, 0.25)
-bookLocked.Size = UDim2.fromScale(0.86, 0.5)
-bookLocked.ZIndex = 6
-bookLocked.Parent = bookPanel
-label(bookLocked, {
-	Size = UDim2.fromScale(1, 0.5),
-	Font = Enum.Font.Gotham,
-	Text = "引き返して見つけた異変は、自動で記録されています。\n「異変図鑑」ゲームパスで、その内容を見返せます。",
-	ZIndex = 7,
-})
-local bookBuy = smallButton(bookLocked, {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.fromScale(0.5, 0.65),
-	Size = UDim2.fromScale(0.45, 0.22),
-	Text = "ショップを見る",
-})
-bookBuy.Activated:Connect(function()
-	bookPanel.Visible = false
-	shopPanel.Visible = true
-end)
-
-local function updateBook()
-	local found = {}
-	for _, id in ipairs(decodeAttr(player, "Found", {})) do
-		found[id] = true
-	end
-	-- 期間限定の異変は数に入れない（一覧の最後に「限定」として出す）
-	local count, total = 0, 0
-	for _, a in ipairs(anomalyList) do
-		if not a.event then
-			total += 1
-			if found[a.id] then
-				count += 1
+	local function updateBook()
+		local found = {}
+		for _, id in ipairs(decodeAttr(player, "Found", {})) do
+			found[id] = true
+		end
+		-- 期間限定の異変は数に入れない（一覧の最後に「限定」として出す）
+		local count, total = 0, 0
+		for _, a in ipairs(anomalyList) do
+			if not a.event then
+				total += 1
+				if found[a.id] then
+					count += 1
+				end
 			end
 		end
+		bookCount.Text = ("発見 %d / %d"):format(count, total)
+		local unlocked = player:GetAttribute("Pass_encyclopedia") == true
+		bookScroll.Visible = unlocked
+		bookLocked.Visible = not unlocked
+		for id, e in pairs(bookEntries) do
+			local isFound = found[id] == true
+			local head = if e.event then "限定" else ("No.%02d"):format(e.index)
+			e.label.Text = ("%s　%s"):format(head, if isFound then e.desc else "？？？")
+			e.label.TextColor3 = if isFound then WHITE else DIM
+		end
 	end
-	bookCount.Text = ("発見 %d / %d"):format(count, total)
-	local unlocked = player:GetAttribute("Pass_encyclopedia") == true
-	bookScroll.Visible = unlocked
-	bookLocked.Visible = not unlocked
-	for id, e in pairs(bookEntries) do
-		local isFound = found[id] == true
-		local head = if e.event then "限定" else ("No.%02d"):format(e.index)
-		e.label.Text = ("%s　%s"):format(head, if isFound then e.desc else "？？？")
-		e.label.TextColor3 = if isFound then WHITE else DIM
-	end
+	player.AttributeChanged:Connect(function(name)
+		if name == "Found" or name == "Pass_encyclopedia" then
+			updateBook()
+		end
+	end)
+	updateBook()
 end
-player.AttributeChanged:Connect(function(name)
-	if name == "Found" or name == "Pass_encyclopedia" then
-		updateBook()
-	end
-end)
-updateBook()
 
 ---------------------------------------------------------------- 実績
 local achList = decodeAttr(remote, "AchievementList", {})
@@ -1033,523 +1039,535 @@ local function showToast(info)
 end
 
 ---------------------------------------------------------------- デイリーミッション
-local dailyPanel = newPanel("DailyPanel", "デイリーミッション")
-local dailyReset = label(dailyPanel, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(0.93, 0.07),
-	Size = UDim2.fromScale(0.4, 0.07),
-	Font = Enum.Font.Gotham,
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	ZIndex = 6,
-})
-label(dailyPanel, {
-	Position = UDim2.fromScale(0.07, 0.16),
-	Size = UDim2.fromScale(0.86, 0.05),
-	Font = Enum.Font.Gotham,
-	Text = "毎日0時（日本時間）に入れ替わります。",
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-
-local GOLD = Color3.fromRGB(240, 200, 90)
-local dailyRows = {}
-for i = 1, 3 do
-	local row = Instance.new("Frame")
-	row.Position = UDim2.fromScale(0.07, 0.24 + (i - 1) * 0.14)
-	row.Size = UDim2.fromScale(0.86, 0.12)
-	row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-	row.BorderSizePixel = 0
-	row.ZIndex = 6
-	row.Parent = dailyPanel
-	local text = label(row, {
-		Position = UDim2.fromScale(0.04, 0.1),
-		Size = UDim2.fromScale(0.72, 0.5),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 7,
-	})
-	local count = label(row, {
+local dailyPanel
+local GOLD
+do
+	dailyPanel = newPanel("DailyPanel", "デイリーミッション")
+	local dailyReset = label(dailyPanel, {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(0.96, 0.1),
-		Size = UDim2.fromScale(0.2, 0.5),
+		Position = UDim2.fromScale(0.93, 0.07),
+		Size = UDim2.fromScale(0.4, 0.07),
 		Font = Enum.Font.Gotham,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 7,
-	})
-	local barBack = Instance.new("Frame")
-	barBack.Position = UDim2.fromScale(0.04, 0.72)
-	barBack.Size = UDim2.fromScale(0.92, 0.12)
-	barBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
-	barBack.BorderSizePixel = 0
-	barBack.ZIndex = 7
-	barBack.Parent = row
-	local bar = Instance.new("Frame")
-	bar.Size = UDim2.fromScale(0, 1)
-	bar.BackgroundColor3 = RED
-	bar.BorderSizePixel = 0
-	bar.ZIndex = 8
-	bar.Parent = barBack
-	dailyRows[i] = { row = row, text = text, count = count, bar = bar }
-end
-local dailyReward = label(dailyPanel, {
-	Position = UDim2.fromScale(0.07, 0.68),
-	Size = UDim2.fromScale(0.86, 0.06),
-	Font = Enum.Font.Gotham,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-
-local dailyResetAt = 0
-local function updateDaily()
-	local info = decodeAttr(player, "Daily", nil)
-	if not info then
-		for i, r in ipairs(dailyRows) do
-			r.text.Text = if i == 1 then "読み込み中…" else ""
-			r.count.Text = ""
-			r.bar.Size = UDim2.fromScale(0, 1)
-		end
-		dailyReward.Text = ""
-		dailyButton.Text = "デイリーミッション"
-		return
-	end
-	dailyResetAt = info.resetAt or 0
-	local doneCount = 0
-	for i, r in ipairs(dailyRows) do
-		local m = info.missions[i]
-		if m then
-			local done = m.progress >= m.target
-			if done then
-				doneCount += 1
-			end
-			r.text.Text = (if done then "✓ " else "") .. m.text
-			r.text.TextColor3 = if done then GOLD else WHITE
-			r.count.Text = ("%d / %d"):format(m.progress, m.target)
-			r.count.TextColor3 = if done then GOLD else DIM
-			r.bar.BackgroundColor3 = if done then GOLD else RED
-			r.bar.Size = UDim2.fromScale(m.progress / m.target, 1)
-		end
-	end
-	if info.rewarded then
-		dailyReward.Text = "今日のごほうびは受け取りました。また明日。"
-		dailyReward.TextColor3 = GOLD
-	else
-		dailyReward.Text = ("3つすべて達成すると、お守りを %d つもらえます。"):format(info.reward or 1)
-		dailyReward.TextColor3 = WHITE
-	end
-	dailyButton.Text = ("デイリーミッション（%d/3）"):format(doneCount)
-end
-player.AttributeChanged:Connect(function(name)
-	if name == "Daily" then
-		updateDaily()
-	end
-end)
-updateDaily()
-
--- 入れ替わりまでの残り時間（パネルを開いているときだけ数える）
-task.spawn(function()
-	while true do
-		if dailyPanel.Visible and dailyResetAt > 0 then
-			local left = math.max(0, math.floor(dailyResetAt - workspace:GetServerTimeNow()))
-			dailyReset.Text = ("入れ替えまで %d:%02d:%02d"):format(left // 3600, left // 60 % 60, left % 60)
-		end
-		task.wait(1)
-	end
-end)
-
----------------------------------------------------------------- ログインボーナス
-local loginPanel = newPanel("LoginBonusPanel", "ログインボーナス")
-local loginStreak = label(loginPanel, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(0.93, 0.07),
-	Size = UDim2.fromScale(0.4, 0.07),
-	Font = Enum.Font.Gotham,
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	ZIndex = 6,
-})
-label(loginPanel, {
-	Position = UDim2.fromScale(0.07, 0.16),
-	Size = UDim2.fromScale(0.86, 0.05),
-	Font = Enum.Font.Gotham,
-	Text = "毎日1回スタンプがもらえます。1日でも空くと1日目に戻ります。",
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-
-local loginCells = {}
-for i = 1, 7 do
-	local cell = Instance.new("Frame")
-	cell.Position = UDim2.fromScale(0.07 + (i - 1) * 0.124, 0.27)
-	cell.Size = UDim2.fromScale(0.116, 0.3)
-	cell.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-	cell.BorderSizePixel = 0
-	cell.ZIndex = 6
-	cell.Parent = loginPanel
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = GOLD
-	stroke.Thickness = 2
-	stroke.Enabled = false
-	stroke.Parent = cell
-	local dayText = label(cell, {
-		Position = UDim2.fromScale(0.05, 0.05),
-		Size = UDim2.fromScale(0.9, 0.2),
-		Font = Enum.Font.Gotham,
-		Text = ("%d日目"):format(i),
 		TextColor3 = DIM,
-		ZIndex = 7,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
 	})
-	local stamp = label(cell, {
-		Position = UDim2.fromScale(0.1, 0.3),
-		Size = UDim2.fromScale(0.8, 0.38),
-		Text = "",
-		TextColor3 = RED,
-		ZIndex = 7,
-	})
-	local reward = label(cell, {
-		Position = UDim2.fromScale(0.05, 0.74),
-		Size = UDim2.fromScale(0.9, 0.2),
+	label(dailyPanel, {
+		Position = UDim2.fromScale(0.07, 0.16),
+		Size = UDim2.fromScale(0.86, 0.05),
 		Font = Enum.Font.Gotham,
-		TextColor3 = WHITE,
-		ZIndex = 7,
+		Text = "毎日0時（日本時間）に入れ替わります。",
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
 	})
-	loginCells[i] = { cell = cell, stroke = stroke, dayText = dayText, stamp = stamp, reward = reward }
-end
 
-local loginResult = label(loginPanel, {
-	Position = UDim2.fromScale(0.07, 0.62),
-	Size = UDim2.fromScale(0.86, 0.06),
-	Font = Enum.Font.Gotham,
-	Text = "",
-	TextColor3 = GOLD,
-	ZIndex = 6,
-})
-local loginClaim = smallButton(loginPanel, {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.fromScale(0.5, 0.71),
-	Size = UDim2.fromScale(0.36, 0.1),
-	Text = "受け取る",
-	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
-})
+	GOLD = Color3.fromRGB(240, 200, 90)
+	local dailyRows = {}
+	for i = 1, 3 do
+		local row = Instance.new("Frame")
+		row.Position = UDim2.fromScale(0.07, 0.24 + (i - 1) * 0.14)
+		row.Size = UDim2.fromScale(0.86, 0.12)
+		row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+		row.BorderSizePixel = 0
+		row.ZIndex = 6
+		row.Parent = dailyPanel
+		local text = label(row, {
+			Position = UDim2.fromScale(0.04, 0.1),
+			Size = UDim2.fromScale(0.72, 0.5),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 7,
+		})
+		local count = label(row, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(0.96, 0.1),
+			Size = UDim2.fromScale(0.2, 0.5),
+			Font = Enum.Font.Gotham,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 7,
+		})
+		local barBack = Instance.new("Frame")
+		barBack.Position = UDim2.fromScale(0.04, 0.72)
+		barBack.Size = UDim2.fromScale(0.92, 0.12)
+		barBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+		barBack.BorderSizePixel = 0
+		barBack.ZIndex = 7
+		barBack.Parent = row
+		local bar = Instance.new("Frame")
+		bar.Size = UDim2.fromScale(0, 1)
+		bar.BackgroundColor3 = RED
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 8
+		bar.Parent = barBack
+		dailyRows[i] = { row = row, text = text, count = count, bar = bar }
+	end
+	local dailyReward = label(dailyPanel, {
+		Position = UDim2.fromScale(0.07, 0.68),
+		Size = UDim2.fromScale(0.86, 0.06),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
 
-local loginInfo = nil
-local function updateLogin()
-	loginInfo = decodeAttr(player, "LoginBonus", nil)
-	if not loginInfo then
-		return
-	end
-	local today = loginInfo.day
-	for i, c in ipairs(loginCells) do
-		local charms = loginInfo.rewards[i] or 0
-		c.reward.Text = if charms > 0 then ("お守り×%d"):format(charms) else "スタンプ"
-		c.reward.TextColor3 = if charms > 0 then GOLD else DIM
-		-- 今日より前の日と、受け取った今日には印を押す
-		local stamped = i < today or (i == today and loginInfo.claimed)
-		c.stamp.Text = if stamped then "済" else ""
-		c.stroke.Enabled = i == today
-		c.dayText.TextColor3 = if i == today then WHITE else DIM
-		c.cell.BackgroundColor3 = if stamped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
-	end
-	loginStreak.Text = ("連続 %d日"):format(if loginInfo.claimed then loginInfo.streak else loginInfo.streak - 1)
-	loginClaim.Visible = not loginInfo.claimed
-	if not loginInfo.claimed then
-		loginResult.Text = ""
-	elseif loginResult.Text == "" then
-		loginResult.Text = "今日のスタンプは押しました。また明日。"
-	end
-end
-
--- タイトル画面にいて、まだ受け取っていなければ自動で開く（ほかのパネルを見ている間は邪魔しない）
-local function maybeShowLogin()
-	if not inTitle or not loginInfo or loginInfo.claimed or loginPanel.Visible then
-		return
-	end
-	for _, panel in ipairs(openPanels) do
-		if panel.Visible then
+	local dailyResetAt = 0
+	local function updateDaily()
+		local info = decodeAttr(player, "Daily", nil)
+		if not info then
+			for i, r in ipairs(dailyRows) do
+				r.text.Text = if i == 1 then "読み込み中…" else ""
+				r.count.Text = ""
+				r.bar.Size = UDim2.fromScale(0, 1)
+			end
+			dailyReward.Text = ""
+			dailyButton.Text = "デイリーミッション"
 			return
 		end
+		dailyResetAt = info.resetAt or 0
+		local doneCount = 0
+		for i, r in ipairs(dailyRows) do
+			local m = info.missions[i]
+			if m then
+				local done = m.progress >= m.target
+				if done then
+					doneCount += 1
+				end
+				r.text.Text = (if done then "✓ " else "") .. m.text
+				r.text.TextColor3 = if done then GOLD else WHITE
+				r.count.Text = ("%d / %d"):format(m.progress, m.target)
+				r.count.TextColor3 = if done then GOLD else DIM
+				r.bar.BackgroundColor3 = if done then GOLD else RED
+				r.bar.Size = UDim2.fromScale(m.progress / m.target, 1)
+			end
+		end
+		if info.rewarded then
+			dailyReward.Text = "今日のごほうびは受け取りました。また明日。"
+			dailyReward.TextColor3 = GOLD
+		else
+			dailyReward.Text = ("3つすべて達成すると、お守り×%d とガチャ券×1 がもらえます。"):format(info.reward or 1)
+			dailyReward.TextColor3 = WHITE
+		end
+		dailyButton.Text = ("デイリーミッション（%d/3）"):format(doneCount)
 	end
-	openPanel(loginPanel)
+	player.AttributeChanged:Connect(function(name)
+		if name == "Daily" then
+			updateDaily()
+		end
+	end)
+	updateDaily()
+
+	-- 入れ替わりまでの残り時間（パネルを開いているときだけ数える）
+	task.spawn(function()
+		while true do
+			if dailyPanel.Visible and dailyResetAt > 0 then
+				local left = math.max(0, math.floor(dailyResetAt - workspace:GetServerTimeNow()))
+				dailyReset.Text = ("入れ替えまで %d:%02d:%02d"):format(left // 3600, left // 60 % 60, left % 60)
+			end
+			task.wait(1)
+		end
+	end)
 end
 
-player.AttributeChanged:Connect(function(name)
-	if name == "LoginBonus" then
-		updateLogin()
-		maybeShowLogin()
-	end
-end)
-updateLogin()
+---------------------------------------------------------------- ログインボーナス
+local loginResult
+local maybeShowLogin
+do
+	local loginPanel = newPanel("LoginBonusPanel", "ログインボーナス")
+	local loginStreak = label(loginPanel, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.93, 0.07),
+		Size = UDim2.fromScale(0.4, 0.07),
+		Font = Enum.Font.Gotham,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
+	})
+	label(loginPanel, {
+		Position = UDim2.fromScale(0.07, 0.16),
+		Size = UDim2.fromScale(0.86, 0.05),
+		Font = Enum.Font.Gotham,
+		Text = "毎日1回スタンプがもらえます。1日でも空くと1日目に戻ります。",
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
 
-loginClaim.Activated:Connect(function()
-	loginClaim.Visible = false
-	remote:FireServer("claimLogin")
-end)
+	local loginCells = {}
+	for i = 1, 7 do
+		local cell = Instance.new("Frame")
+		cell.Position = UDim2.fromScale(0.07 + (i - 1) * 0.124, 0.27)
+		cell.Size = UDim2.fromScale(0.116, 0.3)
+		cell.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+		cell.BorderSizePixel = 0
+		cell.ZIndex = 6
+		cell.Parent = loginPanel
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = GOLD
+		stroke.Thickness = 2
+		stroke.Enabled = false
+		stroke.Parent = cell
+		local dayText = label(cell, {
+			Position = UDim2.fromScale(0.05, 0.05),
+			Size = UDim2.fromScale(0.9, 0.2),
+			Font = Enum.Font.Gotham,
+			Text = ("%d日目"):format(i),
+			TextColor3 = DIM,
+			ZIndex = 7,
+		})
+		local stamp = label(cell, {
+			Position = UDim2.fromScale(0.1, 0.3),
+			Size = UDim2.fromScale(0.8, 0.38),
+			Text = "",
+			TextColor3 = RED,
+			ZIndex = 7,
+		})
+		local reward = label(cell, {
+			Position = UDim2.fromScale(0.05, 0.74),
+			Size = UDim2.fromScale(0.9, 0.2),
+			Font = Enum.Font.Gotham,
+			TextColor3 = WHITE,
+			ZIndex = 7,
+		})
+		loginCells[i] = { cell = cell, stroke = stroke, dayText = dayText, stamp = stamp, reward = reward }
+	end
+
+	loginResult = label(loginPanel, {
+		Position = UDim2.fromScale(0.07, 0.62),
+		Size = UDim2.fromScale(0.86, 0.06),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextColor3 = GOLD,
+		ZIndex = 6,
+	})
+	local loginClaim = smallButton(loginPanel, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.71),
+		Size = UDim2.fromScale(0.36, 0.1),
+		Text = "受け取る",
+		BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+	})
+
+	local loginInfo = nil
+	local function updateLogin()
+		loginInfo = decodeAttr(player, "LoginBonus", nil)
+		if not loginInfo then
+			return
+		end
+		local today = loginInfo.day
+		for i, c in ipairs(loginCells) do
+			local charms = loginInfo.rewards[i] or 0
+			c.reward.Text = if charms > 0 then ("お守り×%d"):format(charms) else "スタンプ"
+			c.reward.TextColor3 = if charms > 0 then GOLD else DIM
+			-- 今日より前の日と、受け取った今日には印を押す
+			local stamped = i < today or (i == today and loginInfo.claimed)
+			c.stamp.Text = if stamped then "済" else ""
+			c.stroke.Enabled = i == today
+			c.dayText.TextColor3 = if i == today then WHITE else DIM
+			c.cell.BackgroundColor3 = if stamped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
+		end
+		loginStreak.Text = ("連続 %d日"):format(if loginInfo.claimed then loginInfo.streak else loginInfo.streak - 1)
+		loginClaim.Visible = not loginInfo.claimed
+		if not loginInfo.claimed then
+			loginResult.Text = ""
+		elseif loginResult.Text == "" then
+			loginResult.Text = "今日のスタンプは押しました。また明日。"
+		end
+	end
+
+	-- タイトル画面にいて、まだ受け取っていなければ自動で開く（ほかのパネルを見ている間は邪魔しない）
+	maybeShowLogin = function()
+		if not inTitle or not loginInfo or loginInfo.claimed or loginPanel.Visible then
+			return
+		end
+		for _, panel in ipairs(openPanels) do
+			if panel.Visible then
+				return
+			end
+		end
+		openPanel(loginPanel)
+	end
+
+	player.AttributeChanged:Connect(function(name)
+		if name == "LoginBonus" then
+			updateLogin()
+			maybeShowLogin()
+		end
+	end)
+	updateLogin()
+
+	loginClaim.Activated:Connect(function()
+		loginClaim.Visible = false
+		remote:FireServer("claimLogin")
+	end)
+end
 
 ---------------------------------------------------------------- フレンド招待
-local inviteOpen = smallButton(titleRoot, {
-	Name = "InviteButton",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -24, 0, 20),
-	Size = UDim2.new(0, 190, 0, 40),
-	Text = "フレンドを招待",
-	BackgroundColor3 = Color3.fromRGB(40, 40, 46),
-	ZIndex = 3,
-})
-local inviteStroke = Instance.new("UIStroke")
-inviteStroke.Color = GOLD
-inviteStroke.Thickness = 1
-inviteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-inviteStroke.Parent = inviteOpen
+do
+	local inviteOpen = smallButton(titleRoot, {
+		Name = "InviteButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -24, 0, 20),
+		Size = UDim2.new(0, 190, 0, 40),
+		Text = "フレンドを招待",
+		BackgroundColor3 = Color3.fromRGB(40, 40, 46),
+		ZIndex = 3,
+	})
+	local inviteStroke = Instance.new("UIStroke")
+	inviteStroke.Color = GOLD
+	inviteStroke.Thickness = 1
+	inviteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	inviteStroke.Parent = inviteOpen
 
-local invitePanel = newPanel("InvitePanel", "フレンド招待ボーナス")
-local inviteInfo = label(invitePanel, {
-	Position = UDim2.fromScale(0.07, 0.18),
-	Size = UDim2.fromScale(0.86, 0.3),
-	Font = Enum.Font.Gotham,
-	Text = "",
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	ZIndex = 6,
-})
-local inviteCount = label(invitePanel, {
-	Position = UDim2.fromScale(0.07, 0.52),
-	Size = UDim2.fromScale(0.86, 0.07),
-	Text = "",
-	TextColor3 = GOLD,
-	ZIndex = 6,
-})
-local inviteStatus = label(invitePanel, {
-	Position = UDim2.fromScale(0.07, 0.61),
-	Size = UDim2.fromScale(0.86, 0.05),
-	Font = Enum.Font.Gotham,
-	Text = "",
-	TextColor3 = DIM,
-	ZIndex = 6,
-})
-local inviteSend = smallButton(invitePanel, {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.fromScale(0.5, 0.7),
-	Size = UDim2.fromScale(0.4, 0.1),
-	Text = "フレンドを招待する",
-	BackgroundColor3 = Color3.fromRGB(150, 30, 26),
-})
+	local invitePanel = newPanel("InvitePanel", "フレンド招待ボーナス")
+	local inviteInfo = label(invitePanel, {
+		Position = UDim2.fromScale(0.07, 0.18),
+		Size = UDim2.fromScale(0.86, 0.3),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+	local inviteCount = label(invitePanel, {
+		Position = UDim2.fromScale(0.07, 0.52),
+		Size = UDim2.fromScale(0.86, 0.07),
+		Text = "",
+		TextColor3 = GOLD,
+		ZIndex = 6,
+	})
+	local inviteStatus = label(invitePanel, {
+		Position = UDim2.fromScale(0.07, 0.61),
+		Size = UDim2.fromScale(0.86, 0.05),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextColor3 = DIM,
+		ZIndex = 6,
+	})
+	local inviteSend = smallButton(invitePanel, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.7),
+		Size = UDim2.fromScale(0.4, 0.1),
+		Text = "フレンドを招待する",
+		BackgroundColor3 = Color3.fromRGB(150, 30, 26),
+	})
 
-local function updateInvite()
-	local info = decodeAttr(player, "Invite", { count = 0, max = 5, reward = 1, welcome = 1 })
-	inviteInfo.Text = ("招待したフレンドが、はじめてこのゲームに来てくれると\n"
-		.. "・あなたに お守り×%d（%d人まで）\n"
-		.. "・来てくれたフレンドに お守り×%d\n"
-		.. "招待の通知から入ってもらったときだけ数えます。"):format(info.reward, info.max, info.welcome)
-	inviteCount.Text = ("来てくれたフレンド %d / %d 人"):format(math.min(info.count, info.max), info.max)
-end
-player.AttributeChanged:Connect(function(name)
-	if name == "Invite" then
-		updateInvite()
+	local function updateInvite()
+		local info = decodeAttr(player, "Invite", { count = 0, max = 5, reward = 1, welcome = 1 })
+		inviteInfo.Text = ("招待したフレンドが、はじめてこのゲームに来てくれると\n"
+			.. "・あなたに お守り×%d（%d人まで）\n"
+			.. "・来てくれたフレンドに お守り×%d\n"
+			.. "招待の通知から入ってもらったときだけ数えます。"):format(info.reward, info.max, info.welcome)
+		inviteCount.Text = ("来てくれたフレンド %d / %d 人"):format(math.min(info.count, info.max), info.max)
 	end
-end)
-updateInvite()
-
-inviteOpen.Activated:Connect(function()
-	inviteStatus.Text = ""
-	openPanel(invitePanel)
-end)
-
-local inviting = false
-inviteSend.Activated:Connect(function()
-	if inviting then
-		return
-	end
-	inviting = true
-	local okCheck, canInvite = pcall(function()
-		return SocialService:CanSendGameInviteAsync(player)
+	player.AttributeChanged:Connect(function(name)
+		if name == "Invite" then
+			updateInvite()
+		end
 	end)
-	if not okCheck or not canInvite then
-		inviteStatus.Text = "いまは招待を送れません（アカウントの設定を確かめてください）"
+	updateInvite()
+
+	inviteOpen.Activated:Connect(function()
+		inviteStatus.Text = ""
+		openPanel(invitePanel)
+	end)
+
+	local inviting = false
+	inviteSend.Activated:Connect(function()
+		if inviting then
+			return
+		end
+		inviting = true
+		local okCheck, canInvite = pcall(function()
+			return SocialService:CanSendGameInviteAsync(player)
+		end)
+		if not okCheck or not canInvite then
+			inviteStatus.Text = "いまは招待を送れません（アカウントの設定を確かめてください）"
+			inviting = false
+			return
+		end
+		local okPrompt = pcall(function()
+			local options = Instance.new("ExperienceInviteOptions")
+			options.PromptMessage = "いっしょに異変を探そう"
+			-- 招待した人がわかるように、自分の UserId を付けておく
+			options.LaunchData = HttpService:JSONEncode({ ref = player.UserId })
+			SocialService:PromptGameInvite(player, options)
+		end)
+		inviteStatus.Text = if okPrompt then "" else "招待画面を開けませんでした"
 		inviting = false
-		return
-	end
-	local okPrompt = pcall(function()
-		local options = Instance.new("ExperienceInviteOptions")
-		options.PromptMessage = "いっしょに異変を探そう"
-		-- 招待した人がわかるように、自分の UserId を付けておく
-		options.LaunchData = HttpService:JSONEncode({ ref = player.UserId })
-		SocialService:PromptGameInvite(player, options)
 	end)
-	inviteStatus.Text = if okPrompt then "" else "招待画面を開けませんでした"
-	inviting = false
-end)
+end
 
 ---------------------------------------------------------------- 期間限定イベント
-local eventBanner = Instance.new("TextButton")
-eventBanner.Name = "EventBanner"
-eventBanner.AnchorPoint = Vector2.new(1, 0)
-eventBanner.Position = UDim2.new(1, -24, 0, 70)
-eventBanner.Size = UDim2.new(0, 260, 0, 58)
-eventBanner.BackgroundColor3 = Color3.fromRGB(24, 28, 36)
-eventBanner.BackgroundTransparency = 0.15
-eventBanner.BorderSizePixel = 0
-eventBanner.AutoButtonColor = true
-eventBanner.Text = ""
-eventBanner.ZIndex = 3
-eventBanner.Visible = false
-eventBanner.Parent = titleRoot
-local bannerStroke = Instance.new("UIStroke")
-bannerStroke.Thickness = 1.5
-bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-bannerStroke.Parent = eventBanner
-local bannerTitle = label(eventBanner, {
-	Position = UDim2.new(0, 10, 0, 6),
-	Size = UDim2.new(1, -20, 0, 24),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 4,
-})
-local bannerSub = label(eventBanner, {
-	Position = UDim2.new(0, 10, 0, 33),
-	Size = UDim2.new(1, -20, 0, 17),
-	Font = Enum.Font.Gotham,
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 4,
-})
+do
+	local eventBanner = Instance.new("TextButton")
+	eventBanner.Name = "EventBanner"
+	eventBanner.AnchorPoint = Vector2.new(1, 0)
+	eventBanner.Position = UDim2.new(1, -24, 0, 70)
+	eventBanner.Size = UDim2.new(0, 260, 0, 58)
+	eventBanner.BackgroundColor3 = Color3.fromRGB(24, 28, 36)
+	eventBanner.BackgroundTransparency = 0.15
+	eventBanner.BorderSizePixel = 0
+	eventBanner.AutoButtonColor = true
+	eventBanner.Text = ""
+	eventBanner.ZIndex = 3
+	eventBanner.Visible = false
+	eventBanner.Parent = titleRoot
+	local bannerStroke = Instance.new("UIStroke")
+	bannerStroke.Thickness = 1.5
+	bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	bannerStroke.Parent = eventBanner
+	local bannerTitle = label(eventBanner, {
+		Position = UDim2.new(0, 10, 0, 6),
+		Size = UDim2.new(1, -20, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+	})
+	local bannerSub = label(eventBanner, {
+		Position = UDim2.new(0, 10, 0, 33),
+		Size = UDim2.new(1, -20, 0, 17),
+		Font = Enum.Font.Gotham,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
+	})
 
-local eventPanel = newPanel("EventPanel", "期間限定イベント")
-local eventName = label(eventPanel, {
-	Position = UDim2.fromScale(0.07, 0.16),
-	Size = UDim2.fromScale(0.86, 0.07),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-local eventPeriod = label(eventPanel, {
-	Position = UDim2.fromScale(0.07, 0.24),
-	Size = UDim2.fromScale(0.86, 0.045),
-	Font = Enum.Font.Gotham,
-	TextColor3 = DIM,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-local eventDesc = label(eventPanel, {
-	Position = UDim2.fromScale(0.07, 0.31),
-	Size = UDim2.fromScale(0.86, 0.1),
-	Font = Enum.Font.Gotham,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	ZIndex = 6,
-})
-local eventGoal = label(eventPanel, {
-	Position = UDim2.fromScale(0.07, 0.45),
-	Size = UDim2.fromScale(0.65, 0.055),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 6,
-})
-local eventCount = label(eventPanel, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(0.93, 0.45),
-	Size = UDim2.fromScale(0.2, 0.055),
-	Font = Enum.Font.Gotham,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	ZIndex = 6,
-})
-local eventBarBack = Instance.new("Frame")
-eventBarBack.Position = UDim2.fromScale(0.07, 0.52)
-eventBarBack.Size = UDim2.fromScale(0.86, 0.02)
-eventBarBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
-eventBarBack.BorderSizePixel = 0
-eventBarBack.ZIndex = 6
-eventBarBack.Parent = eventPanel
-local eventBar = Instance.new("Frame")
-eventBar.Size = UDim2.fromScale(0, 1)
-eventBar.BorderSizePixel = 0
-eventBar.ZIndex = 7
-eventBar.Parent = eventBarBack
-local eventPerks = label(eventPanel, {
-	Position = UDim2.fromScale(0.07, 0.58),
-	Size = UDim2.fromScale(0.86, 0.22),
-	Font = Enum.Font.Gotham,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	ZIndex = 6,
-})
+	local eventPanel = newPanel("EventPanel", "期間限定イベント")
+	local eventName = label(eventPanel, {
+		Position = UDim2.fromScale(0.07, 0.16),
+		Size = UDim2.fromScale(0.86, 0.07),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	local eventPeriod = label(eventPanel, {
+		Position = UDim2.fromScale(0.07, 0.24),
+		Size = UDim2.fromScale(0.86, 0.045),
+		Font = Enum.Font.Gotham,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	local eventDesc = label(eventPanel, {
+		Position = UDim2.fromScale(0.07, 0.31),
+		Size = UDim2.fromScale(0.86, 0.1),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
+	local eventGoal = label(eventPanel, {
+		Position = UDim2.fromScale(0.07, 0.45),
+		Size = UDim2.fromScale(0.65, 0.055),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	local eventCount = label(eventPanel, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.93, 0.45),
+		Size = UDim2.fromScale(0.2, 0.055),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
+	})
+	local eventBarBack = Instance.new("Frame")
+	eventBarBack.Position = UDim2.fromScale(0.07, 0.52)
+	eventBarBack.Size = UDim2.fromScale(0.86, 0.02)
+	eventBarBack.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+	eventBarBack.BorderSizePixel = 0
+	eventBarBack.ZIndex = 6
+	eventBarBack.Parent = eventPanel
+	local eventBar = Instance.new("Frame")
+	eventBar.Size = UDim2.fromScale(0, 1)
+	eventBar.BorderSizePixel = 0
+	eventBar.ZIndex = 7
+	eventBar.Parent = eventBarBack
+	local eventPerks = label(eventPanel, {
+		Position = UDim2.fromScale(0.07, 0.58),
+		Size = UDim2.fromScale(0.86, 0.22),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 6,
+	})
 
-local function formatLeft(seconds: number): string
-	seconds = math.max(0, math.floor(seconds))
-	local days = seconds // 86400
-	if days >= 1 then
-		return ("%d日"):format(days)
-	end
-	return ("%d時間%d分"):format(seconds // 3600, seconds // 60 % 60)
-end
-local function formatDate(unix: number): string
-	-- 日本時間で表示する
-	local t = DateTime.fromUnixTimestamp(unix + 9 * 3600):ToUniversalTime()
-	return ("%d/%d"):format(t.Month, t.Day)
-end
-
-local function updateEvent()
-	local info = decodeAttr(remote, "Event", {})
-	local now = workspace:GetServerTimeNow()
-	local e = info.active
-	if e then
-		local color = Color3.fromRGB(e.color[1], e.color[2], e.color[3])
-		local prog = decodeAttr(player, "EventProgress", nil)
-		local progress = if prog and prog.id == e.id then prog.progress else 0
-		local rewarded = prog ~= nil and prog.id == e.id and prog.rewarded == true
-		eventBanner.Visible = true
-		bannerStroke.Color = color
-		bannerTitle.Text = "開催中：" .. e.name
-		bannerTitle.TextColor3 = color
-		bannerSub.Text = ("あと %s　%s"):format(formatLeft(e.endsAt - now), if rewarded then "目標達成！" else ("目標 %d/%d"):format(progress, e.target))
-		eventName.Text = e.name
-		eventName.TextColor3 = color
-		eventPeriod.Text = ("%s 〜 %s（のこり %s）"):format(formatDate(e.startsAt), formatDate(e.endsAt - 1), formatLeft(e.endsAt - now))
-		eventDesc.Text = e.desc
-		eventGoal.Text = (if rewarded then "✓ " else "") .. e.goalText
-		eventGoal.TextColor3 = if rewarded then GOLD else WHITE
-		eventCount.Text = ("%d / %d"):format(progress, e.target)
-		eventBar.BackgroundColor3 = if rewarded then GOLD else color
-		eventBar.Size = UDim2.fromScale(math.clamp(progress / e.target, 0, 1), 1)
-		local perks = {
-			("・目標を達成すると お守り×%d%s"):format(e.rewardCharms, if rewarded then "（受け取り済み）" else ""),
-			"・期間中だけの異変が出ます（図鑑には「限定」として残ります）",
-		}
-		if e.dailyBonus > 0 then
-			table.insert(perks, ("・デイリーミッションのごほうびが お守り+%d"):format(e.dailyBonus))
+	local function formatLeft(seconds: number): string
+		seconds = math.max(0, math.floor(seconds))
+		local days = seconds // 86400
+		if days >= 1 then
+			return ("%d日"):format(days)
 		end
-		eventPerks.Text = table.concat(perks, "\n")
-	elseif info.upcoming then
-		eventBanner.Visible = true
-		bannerStroke.Color = DIM
-		bannerTitle.Text = "予告：" .. info.upcoming.name
-		bannerTitle.TextColor3 = WHITE
-		bannerSub.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
-		eventName.Text = info.upcoming.name
-		eventName.TextColor3 = WHITE
-		eventPeriod.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
-		eventDesc.Text = "お楽しみに。"
-		eventGoal.Text = ""
-		eventCount.Text = ""
-		eventBar.Size = UDim2.fromScale(0, 1)
-		eventPerks.Text = ""
-	else
-		eventBanner.Visible = false
+		return ("%d時間%d分"):format(seconds // 3600, seconds // 60 % 60)
 	end
+	local function formatDate(unix: number): string
+		-- 日本時間で表示する
+		local t = DateTime.fromUnixTimestamp(unix + 9 * 3600):ToUniversalTime()
+		return ("%d/%d"):format(t.Month, t.Day)
+	end
+
+	local function updateEvent()
+		local info = decodeAttr(remote, "Event", {})
+		local now = workspace:GetServerTimeNow()
+		local e = info.active
+		if e then
+			local color = Color3.fromRGB(e.color[1], e.color[2], e.color[3])
+			local prog = decodeAttr(player, "EventProgress", nil)
+			local progress = if prog and prog.id == e.id then prog.progress else 0
+			local rewarded = prog ~= nil and prog.id == e.id and prog.rewarded == true
+			eventBanner.Visible = true
+			bannerStroke.Color = color
+			bannerTitle.Text = "開催中：" .. e.name
+			bannerTitle.TextColor3 = color
+			bannerSub.Text = ("あと %s　%s"):format(formatLeft(e.endsAt - now), if rewarded then "目標達成！" else ("目標 %d/%d"):format(progress, e.target))
+			eventName.Text = e.name
+			eventName.TextColor3 = color
+			eventPeriod.Text = ("%s 〜 %s（のこり %s）"):format(formatDate(e.startsAt), formatDate(e.endsAt - 1), formatLeft(e.endsAt - now))
+			eventDesc.Text = e.desc
+			eventGoal.Text = (if rewarded then "✓ " else "") .. e.goalText
+			eventGoal.TextColor3 = if rewarded then GOLD else WHITE
+			eventCount.Text = ("%d / %d"):format(progress, e.target)
+			eventBar.BackgroundColor3 = if rewarded then GOLD else color
+			eventBar.Size = UDim2.fromScale(math.clamp(progress / e.target, 0, 1), 1)
+			local perks = {
+				("・目標を達成すると お守り×%d%s"):format(e.rewardCharms, if rewarded then "（受け取り済み）" else ""),
+				"・期間中だけの異変が出ます（図鑑には「限定」として残ります）",
+			}
+			if e.dailyBonus > 0 then
+				table.insert(perks, ("・デイリーミッションのごほうびが お守り+%d"):format(e.dailyBonus))
+			end
+			eventPerks.Text = table.concat(perks, "\n")
+		elseif info.upcoming then
+			eventBanner.Visible = true
+			bannerStroke.Color = DIM
+			bannerTitle.Text = "予告：" .. info.upcoming.name
+			bannerTitle.TextColor3 = WHITE
+			bannerSub.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
+			eventName.Text = info.upcoming.name
+			eventName.TextColor3 = WHITE
+			eventPeriod.Text = ("%s からはじまります"):format(formatDate(info.upcoming.startsAt))
+			eventDesc.Text = "お楽しみに。"
+			eventGoal.Text = ""
+			eventCount.Text = ""
+			eventBar.Size = UDim2.fromScale(0, 1)
+			eventPerks.Text = ""
+		else
+			eventBanner.Visible = false
+		end
+	end
+	remote:GetAttributeChangedSignal("Event"):Connect(updateEvent)
+	player.AttributeChanged:Connect(function(name)
+		if name == "EventProgress" then
+			updateEvent()
+		end
+	end)
+	updateEvent()
+	task.spawn(function()
+		while true do
+			task.wait(30) -- 残り時間の表示を更新
+			updateEvent()
+		end
+	end)
+	eventBanner.Activated:Connect(function()
+		openPanel(eventPanel)
+	end)
 end
-remote:GetAttributeChangedSignal("Event"):Connect(updateEvent)
-player.AttributeChanged:Connect(function(name)
-	if name == "EventProgress" then
-		updateEvent()
-	end
-end)
-updateEvent()
-task.spawn(function()
-	while true do
-		task.wait(30) -- 残り時間の表示を更新
-		updateEvent()
-	end
-end)
-eventBanner.Activated:Connect(function()
-	openPanel(eventPanel)
-end)
 
 ---------------------------------------------------------------- ペット
 -- 形はすべて Part の組み合わせ。原点＝足もとの中心、-Z が前。
@@ -1840,6 +1858,56 @@ local function dressPet(m: Model, petId: string)
 	end
 end
 
+PET_SHAPES.hitodama = { fly = true, build = function(m)
+	local blue = Color3.fromRGB(120, 200, 255)
+	local core = petPart(m, Vector3.new(0.7, 0.7, 0.7), v(0, 0, 0), blue, Enum.Material.Neon, true)
+	core.Transparency = 0.15
+	-- しっぽのように細くなる炎
+	for i, d in ipairs({ { 0.5, 0.28, 0.25 }, { 0.36, 0.45, 0.45 }, { 0.22, 0.6, 0.62 } }) do
+		local f = petPart(m, Vector3.new(d[1], d[1], d[1]), v(0, d[2], d[3]), blue, Enum.Material.Neon, true)
+		f.Transparency = 0.25 + i * 0.15
+	end
+	eyes(m, 0.05, -0.33, 0.12, 0.1, Color3.fromRGB(20, 40, 80), Enum.Material.SmoothPlastic)
+end }
+PET_ANCHORS.hitodama = { s = 0.6, head = Vector3.new(0, 0.36, 0), face = Vector3.new(0, 0.05, -0.36) }
+
+PET_ITEMS.leaf = function(add)
+	add(Vector3.new(0.34, 0.04, 0.18), Vector3.new(0.05, 0.08, 0), Color3.fromRGB(90, 170, 70), Enum.Material.Grass, nil, CFrame.Angles(0, 0.4, 0.3))
+	add(Vector3.new(0.03, 0.14, 0.03), Vector3.new(-0.1, 0.06, 0), Color3.fromRGB(110, 80, 40))
+end
+PET_ITEMS.starclip = function(add)
+	local gold = Color3.fromRGB(255, 220, 80)
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		add(Vector3.new(0.06, 0.16, 0.04), Vector3.new(0.18 + math.sin(a) * 0.07, 0.12 + math.cos(a) * 0.07, -0.1), gold, Enum.Material.Neon, nil, CFrame.Angles(0, 0, -a))
+	end
+	add(Vector3.new(0.1, 0.1, 0.05), Vector3.new(0.18, 0.12, -0.1), gold, Enum.Material.Neon, BALL)
+end
+PET_ITEMS.choker = function(add)
+	add(Vector3.new(0.08, 0.6, 0.6), Vector3.new(0, 0.02, 0), Color3.fromRGB(20, 20, 24), Enum.Material.Fabric, CYL, UPRIGHT)
+	add(Vector3.new(0.1, 0.1, 0.1), Vector3.new(0, -0.04, -0.31), Color3.fromRGB(150, 60, 200), Enum.Material.Neon, BALL)
+end
+PET_ITEMS.monocle = function(add)
+	local gold = Color3.fromRGB(230, 190, 80)
+	add(Vector3.new(0.03, 0.24, 0.24), Vector3.new(0.14, 0, -0.05), gold, Enum.Material.Metal, CYL, FACING)
+	local lens = add(Vector3.new(0.02, 0.2, 0.2), Vector3.new(0.14, 0, -0.06), Color3.fromRGB(220, 240, 255), Enum.Material.Glass, CYL, FACING)
+	lens.Transparency = 0.6
+	add(Vector3.new(0.02, 0.3, 0.02), Vector3.new(0.24, -0.18, -0.04), gold, Enum.Material.Metal)
+end
+PET_ITEMS.pumpkin = function(add)
+	local orange = Color3.fromRGB(240, 130, 30)
+	add(Vector3.new(0.42, 0.62, 0.62), Vector3.new(0, 0.18, 0), orange, nil, CYL, UPRIGHT)
+	add(Vector3.new(0.38, 0.7, 0.5), Vector3.new(0, 0.18, 0), orange, nil, CYL, UPRIGHT)
+	add(Vector3.new(0.08, 0.14, 0.08), Vector3.new(0, 0.45, 0), Color3.fromRGB(80, 120, 50))
+end
+PET_ITEMS.boa = function(add)
+	local pink = Color3.fromRGB(255, 170, 210)
+	for i = 0, 9 do
+		local a = i / 10 * math.pi * 2
+		add(Vector3.new(0.17, 0.17, 0.17), Vector3.new(math.cos(a) * 0.3, 0, math.sin(a) * 0.3), pink, Enum.Material.Fabric, BALL)
+	end
+end
+
 local petModel: Model? = nil
 local petParts: { Part } = {}
 local petFly = false
@@ -2007,6 +2075,7 @@ petLayout.Parent = petScroll
 
 local petRows = {}
 local openNameDialog: (string) -> ()
+local openGacha: () -> ()
 local openDressDialog: (string) -> ()
 local function addPetRow(order: number, id: string, name: string, desc: string)
 	local row = Instance.new("Frame")
@@ -2069,6 +2138,8 @@ local function addPetRow(order: number, id: string, name: string, desc: string)
 			-- 買えるペット：ショップのペットのページを開く
 			openPanel(shopPanel)
 			selectShopTab("pets")
+		elseif not r.unlocked and r.gacha then
+			openGacha()
 		end
 	end)
 	petRows[id] = { row = row, name = nameLabel, desc = descLabel, button = button, nameButton = nameButton, dressButton = dressButton, unlocked = false }
@@ -2081,6 +2152,7 @@ end
 local knownPets: { [string]: boolean }? = nil -- 新しく仲間になったペットの通知用
 local function updatePets()
 	local got = decodeAttr(player, "Achievements", {})
+	local gachaOwned = decodeAttr(player, "Gacha", { items = {}, pets = {} })
 	local names = petNames()
 	local current = player:GetAttribute("Pet") or ""
 	local unlockedNow = {}
@@ -2088,13 +2160,16 @@ local function updatePets()
 		local r = petRows[def.id]
 		if def.pass then
 			r.unlocked = player:GetAttribute("Pass_" .. def.pass) == true
+		elseif def.gacha then
+			r.unlocked = gachaOwned.pets[def.id] == true
 		else
 			r.unlocked = def.requires == nil or got[def.requires] ~= nil
 		end
 		r.pass = def.pass
+		r.gacha = def.gacha
 		unlockedNow[def.id] = r.unlocked
 		local custom = names[def.id]
-		r.name.Text = if custom and r.unlocked then ("%s（%s）"):format(custom, def.name) elseif r.unlocked or def.pass then def.name else "？？？"
+		r.name.Text = if custom and r.unlocked then ("%s（%s）"):format(custom, def.name) elseif r.unlocked or def.pass or def.gacha then def.name else "？？？"
 		r.nameButton.Visible = r.unlocked
 		r.dressButton.Visible = r.unlocked
 		r.desc.Text = if r.unlocked then def.desc else ("条件：%s"):format(def.requiresText)
@@ -2103,10 +2178,10 @@ local function updatePets()
 	petRows[""].unlocked = true
 	for id, r in pairs(petRows) do
 		local equipped = id == current
-		r.button.Text = if equipped then "連れている" elseif r.unlocked then (if id == "" then "外す" else "連れて行く") elseif r.pass then "ショップへ" else "まだ"
+		r.button.Text = if equipped then "連れている" elseif r.unlocked then (if id == "" then "外す" else "連れて行く") elseif r.pass then "ショップへ" elseif r.gacha then "ガチャへ" else "まだ"
 		r.button.BackgroundColor3 = if equipped then Color3.fromRGB(110, 90, 40) elseif r.unlocked then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
-		r.button.AutoButtonColor = (r.unlocked or r.pass ~= nil) and not equipped
-		if r.pass and not r.unlocked then
+		r.button.AutoButtonColor = (r.unlocked or r.pass ~= nil or r.gacha == true) and not equipped
+		if (r.pass or r.gacha) and not r.unlocked then
 			r.button.BackgroundColor3 = Color3.fromRGB(60, 50, 30)
 		end
 		r.row.BackgroundColor3 = if equipped then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
@@ -2124,7 +2199,7 @@ local function updatePets()
 	end
 end
 player.AttributeChanged:Connect(function(name)
-	if name == "Achievements" or name == "Pet" or name == "PetNames" or name:sub(1, 9) == "Pass_pet_" then
+	if name == "Achievements" or name == "Pet" or name == "PetNames" or name == "Gacha" or name:sub(1, 9) == "Pass_pet_" then
 		updatePets()
 	end
 end)
@@ -2314,6 +2389,9 @@ for i, it in ipairs(petItems) do
 			dressDialog.Visible = false
 			openPanel(shopPanel)
 			selectShopTab("dress")
+		elseif entry.state == "gacha" then
+			dressDialog.Visible = false
+			openGacha()
 		end
 	end)
 	dressRows[i] = entry
@@ -2329,7 +2407,9 @@ local function updateDress()
 	for _, e in ipairs(dressRows) do
 		local it = e.def
 		local owned = false
-		if it.passes then
+		if it.gacha then
+			owned = decodeAttr(player, "Gacha", { items = {} }).items[it.id] == true
+		elseif it.passes then
 			for _, key in ipairs(it.passes) do
 				if player:GetAttribute("Pass_" .. key) == true then
 					owned = true
@@ -2343,9 +2423,9 @@ local function updateDress()
 		e.name.Text = ("［%s］%s"):format(SLOT_NAMES[it.slot] or it.slot, it.name)
 		e.name.TextColor3 = if owned then WHITE else DIM
 		if not owned then
-			e.state = if it.passes then "shop" else ""
+			e.state = if it.passes then "shop" elseif it.gacha then "gacha" else ""
 			e.note.Text = "条件：" .. it.requiresText
-			e.button.Text = if it.passes then "ショップへ" else "まだ"
+			e.button.Text = if it.passes then "ショップへ" elseif it.gacha then "ガチャへ" else "まだ"
 		elseif not fits then
 			e.state = ""
 			e.note.Text = "このペットには付けられません"
@@ -2356,12 +2436,12 @@ local function updateDress()
 			e.button.Text = "外す"
 		else
 			e.state = "wear"
-			e.note.Text = if it.passes then "ショップで購入" else "持っています"
+			e.note.Text = if it.passes then "ショップで購入" elseif it.gacha then "ガチャで入手" else "持っています"
 			e.button.Text = "付ける"
 		end
 		e.button.BackgroundColor3 = if e.state == "wear" then Color3.fromRGB(150, 30, 26)
 			elseif e.state == "worn" then Color3.fromRGB(110, 90, 40)
-			elseif e.state == "shop" then Color3.fromRGB(60, 50, 30)
+			elseif e.state == "shop" or e.state == "gacha" then Color3.fromRGB(60, 50, 30)
 			else Color3.fromRGB(40, 40, 46)
 		e.row.BackgroundColor3 = if worn then Color3.fromRGB(44, 40, 30) else Color3.fromRGB(30, 30, 36)
 	end
@@ -2385,7 +2465,7 @@ openDressDialog = function(id: string)
 	end
 end
 player.AttributeChanged:Connect(function(name)
-	if name == "PetOutfits" or name == "Achievements" or name:sub(1, 5) == "Pass_" then
+	if name == "PetOutfits" or name == "Achievements" or name == "Gacha" or name:sub(1, 5) == "Pass_" then
 		updateDress()
 	end
 end)
@@ -2396,6 +2476,333 @@ petPanel:GetPropertyChangedSignal("Visible"):Connect(function()
 		dressDialog.Visible = false
 	end
 end)
+
+---------------------------------------------------------------- ガチャ
+-- 変数が多くなりすぎないよう、まとめて do ... end に入れる（外から使うものだけ先に宣言）
+local showGachaResult: (any) -> ()
+do
+	local gachaPrizes = decodeAttr(remote, "GachaPrizes", {})
+	local RARITY_COLOR = {
+		N = Color3.fromRGB(180, 180, 180),
+		R = Color3.fromRGB(110, 180, 255),
+		SR = Color3.fromRGB(200, 120, 255),
+		SSR = Color3.fromRGB(255, 205, 70),
+	}
+	local gachaPanel = newPanel("GachaPanel", "団地のふくびき")
+	local gachaWallet = label(gachaPanel, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.93, 0.07),
+		Size = UDim2.fromScale(0.45, 0.065),
+		Font = Enum.Font.Gotham,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		ZIndex = 6,
+	})
+
+	-- 排出率（ひく前に必ず見えるように、画面の左側に常に出しておく）
+	label(gachaPanel, {
+		Position = UDim2.fromScale(0.07, 0.16),
+		Size = UDim2.fromScale(0.4, 0.05),
+		Text = "排出率",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	for i, p in ipairs(gachaPrizes) do
+		local y = 0.22 + (i - 1) * 0.042
+		label(gachaPanel, {
+			Position = UDim2.fromScale(0.07, y),
+			Size = UDim2.fromScale(0.08, 0.036),
+			Text = p.rarity,
+			TextColor3 = RARITY_COLOR[p.rarity] or WHITE,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		})
+		label(gachaPanel, {
+			Position = UDim2.fromScale(0.15, y),
+			Size = UDim2.fromScale(0.22, 0.036),
+			Font = Enum.Font.Gotham,
+			Text = p.name .. (if p.kind == "pet" then "（ペット）" elseif p.kind == "item" then "（着せ替え）" else ""),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		})
+		label(gachaPanel, {
+			Position = UDim2.fromScale(0.37, y),
+			Size = UDim2.fromScale(0.09, 0.036),
+			Font = Enum.Font.Gotham,
+			Text = ("%g%%"):format(p.rate),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 6,
+		})
+	end
+
+	-- 結果
+	local gachaResultTitle = label(gachaPanel, {
+		Position = UDim2.fromScale(0.52, 0.16),
+		Size = UDim2.fromScale(0.41, 0.05),
+		Text = "結果",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+	local gachaResultLines = {}
+	for i = 1, 10 do
+		gachaResultLines[i] = label(gachaPanel, {
+			Position = UDim2.fromScale(0.52, 0.22 + (i - 1) * 0.034),
+			Size = UDim2.fromScale(0.41, 0.03),
+			Font = Enum.Font.Gotham,
+			Text = "",
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 6,
+		})
+	end
+	local gachaFlash = Instance.new("Frame")
+	gachaFlash.BackgroundTransparency = 1
+	gachaFlash.BorderSizePixel = 0
+	gachaFlash.Position = UDim2.fromScale(0.5, 0.15)
+	gachaFlash.Size = UDim2.fromScale(0.45, 0.42)
+	gachaFlash.ZIndex = 5
+	gachaFlash.Parent = gachaPanel
+
+	local function gachaBtn(text: string, x: number, y: number, w: number, color: Color3?): TextButton
+		return smallButton(gachaPanel, {
+			Position = UDim2.fromScale(x, y),
+			Size = UDim2.fromScale(w, 0.075),
+			Text = text,
+			BackgroundColor3 = color or Color3.fromRGB(40, 40, 46),
+		})
+	end
+	local pull1 = gachaBtn("1回ひく（券1枚）", 0.07, 0.6, 0.27, Color3.fromRGB(150, 30, 26))
+	local pull10 = gachaBtn("10回ひく（券10枚）", 0.365, 0.6, 0.27, Color3.fromRGB(150, 30, 26))
+	local exchangeOpen = gachaBtn("交換所", 0.66, 0.6, 0.27)
+
+	-- 券の購入（有料ランダムアイテムを買えない人には出さない）
+	local ticketProducts = {}
+	for _, product in ipairs(shopConfig.products) do
+		if product.tab == "gacha" then
+			table.insert(ticketProducts, product)
+		end
+	end
+	local ticketButtons = {}
+	for i, product in ipairs(ticketProducts) do
+		local b = gachaBtn(product.name, 0.07 + (i - 1) * 0.295, 0.7, 0.27)
+		local entry = { product = product, button = b, price = nil :: number? }
+		table.insert(ticketButtons, entry)
+		b.Activated:Connect(function()
+			if product.id ~= 0 and player:GetAttribute("PaidRandomRestricted") == false then
+				MarketplaceService:PromptProductPurchase(player, product.id)
+			end
+		end)
+		if product.id ~= 0 then
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return MarketplaceService:GetProductInfo(product.id, Enum.InfoType.Product)
+				end)
+				if ok and info then
+					entry.price = info.PriceInRobux
+				end
+			end)
+		end
+	end
+	local ticketNote = label(gachaPanel, {
+		Position = UDim2.fromScale(0.66, 0.7),
+		Size = UDim2.fromScale(0.27, 0.075),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextColor3 = DIM,
+		ZIndex = 6,
+	})
+	label(gachaPanel, {
+		Position = UDim2.fromScale(0.07, 0.79),
+		Size = UDim2.fromScale(0.86, 0.06),
+		Font = Enum.Font.Gotham,
+		Text = "無料の券：その日はじめてのクリアで1枚／デイリーミッション3つ達成で1枚\n持っているものが出たら「かけら」になり、交換所で好きな景品と交換できます",
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+
+	local gachaWaiting = false
+	local function updateGacha()
+		local g = decodeAttr(player, "Gacha", { tickets = 0, fragments = 0, items = {}, pets = {} })
+		gachaWallet.Text = ("ガチャ券 %d 枚　かけら %d"):format(g.tickets, g.fragments)
+		pull1.AutoButtonColor = g.tickets >= 1 and not gachaWaiting
+		pull10.AutoButtonColor = g.tickets >= 10 and not gachaWaiting
+		pull1.TextColor3 = if g.tickets >= 1 then WHITE else DIM
+		pull10.TextColor3 = if g.tickets >= 10 then WHITE else DIM
+		local restricted = player:GetAttribute("PaidRandomRestricted") ~= false
+		for _, e in ipairs(ticketButtons) do
+			e.button.Visible = not restricted
+			e.button.Text = e.product.name .. (if e.product.id == 0 then "（準備中）" elseif e.price then ("  R$ %d"):format(e.price) else "")
+		end
+		ticketNote.Text = if restricted then "お住まいの地域などの決まりにより、券は購入できません（無料の券は使えます）" else ""
+		ticketNote.Position = if restricted then UDim2.fromScale(0.07, 0.7) else UDim2.fromScale(0.66, 0.7)
+		ticketNote.Size = if restricted then UDim2.fromScale(0.86, 0.075) else UDim2.fromScale(0.27, 0.075)
+	end
+	player.AttributeChanged:Connect(function(name)
+		if name == "Gacha" or name == "PaidRandomRestricted" then
+			updateGacha()
+		end
+	end)
+	updateGacha()
+
+	local function pull(count: number)
+		local g = decodeAttr(player, "Gacha", { tickets = 0 })
+		if gachaWaiting or g.tickets < count then
+			return
+		end
+		gachaWaiting = true
+		gachaResultTitle.Text = "ひいています…"
+		for _, l in ipairs(gachaResultLines) do
+			l.Text = ""
+		end
+		remote:FireServer("gachaPull", count)
+		task.delay(5, function()
+			gachaWaiting = false -- 返事が来なかったとき
+		end)
+	end
+	pull1.Activated:Connect(function()
+		pull(1)
+	end)
+	pull10.Activated:Connect(function()
+		pull(10)
+	end)
+
+	local RARITY_ORDER = { N = 1, R = 2, SR = 3, SSR = 4 }
+	showGachaResult = function(data)
+		gachaWaiting = false
+		if data.error then
+			gachaResultTitle.Text = data.error
+			return
+		end
+		if data.exchanged then
+			gachaResultTitle.Text = ("「%s」と交換しました"):format(data.exchanged)
+			return
+		end
+		local best = "N"
+		for _, r in ipairs(data.results) do
+			if RARITY_ORDER[r.rarity] > RARITY_ORDER[best] then
+				best = r.rarity
+			end
+		end
+		-- いちばん良いレア度の色でぱっと光らせてから、1行ずつ出す
+		gachaFlash.BackgroundColor3 = RARITY_COLOR[best]
+		gachaFlash.BackgroundTransparency = 0.2
+		tween(gachaFlash, 0.8, { BackgroundTransparency = 1 })
+		gachaResultTitle.Text = ("結果（%d回）"):format(#data.results)
+		for i, l in ipairs(gachaResultLines) do
+			local r = data.results[i]
+			l.Text = ""
+			if r then
+				task.delay(0.15 * i, function()
+					local extra = if r.new then "　NEW!" elseif r.fragments and r.fragments > 0 then ("　かけら+%d"):format(r.fragments) else ""
+					l.Text = ("[%s] %s%s"):format(r.rarity, r.name, extra)
+					l.TextColor3 = RARITY_COLOR[r.rarity] or WHITE
+				end)
+			end
+		end
+		for _, r in ipairs(data.results) do
+			if r.new and r.kind == "pet" then
+				showToast({ header = "♪ 新しいペット", name = r.name .. "が仲間になった", desc = "タイトル画面の「ペット」から連れて行けます" })
+			end
+		end
+	end
+
+	-- 交換所
+	local exchangeDialog = Instance.new("Frame")
+	exchangeDialog.AnchorPoint = Vector2.new(0.5, 0.5)
+	exchangeDialog.Position = UDim2.fromScale(0.5, 0.5)
+	exchangeDialog.Size = UDim2.fromScale(0.8, 0.8)
+	exchangeDialog.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+	exchangeDialog.BorderSizePixel = 0
+	exchangeDialog.ZIndex = 20
+	exchangeDialog.Visible = false
+	exchangeDialog.Parent = gachaPanel
+	local exStroke = Instance.new("UIStroke")
+	exStroke.Color = GOLD
+	exStroke.Parent = exchangeDialog
+	local exTitle = label(exchangeDialog, {
+		Position = UDim2.fromScale(0.05, 0.04),
+		Size = UDim2.fromScale(0.6, 0.08),
+		Text = "交換所",
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 21,
+	})
+	local exClose = smallButton(exchangeDialog, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.96, 0.03),
+		Size = UDim2.fromScale(0.2, 0.08),
+		Text = "閉じる",
+		ZIndex = 21,
+	})
+	exClose.Activated:Connect(function()
+		exchangeDialog.Visible = false
+	end)
+	local exRows = {}
+	local exIndex = 0
+	for _, p in ipairs(gachaPrizes) do
+		if p.cost then
+			exIndex += 1
+			local row = Instance.new("Frame")
+			row.Position = UDim2.fromScale(0.05, 0.15 + (exIndex - 1) * 0.11)
+			row.Size = UDim2.fromScale(0.9, 0.095)
+			row.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+			row.BorderSizePixel = 0
+			row.ZIndex = 21
+			row.Parent = exchangeDialog
+			label(row, {
+				Position = UDim2.fromScale(0.03, 0.15),
+				Size = UDim2.fromScale(0.6, 0.7),
+				Text = ("[%s] %s"):format(p.rarity, p.name),
+				TextColor3 = RARITY_COLOR[p.rarity] or WHITE,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 22,
+			})
+			local b = smallButton(row, {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromScale(0.98, 0.5),
+				Size = UDim2.fromScale(0.34, 0.8),
+				Text = "",
+				ZIndex = 22,
+			})
+			local entry = { prize = p, button = b, canBuy = false }
+			b.Activated:Connect(function()
+				if entry.canBuy then
+					remote:FireServer("gachaExchange", p.id)
+				end
+			end)
+			table.insert(exRows, entry)
+		end
+	end
+	local function updateExchange()
+		local g = decodeAttr(player, "Gacha", { fragments = 0, items = {}, pets = {} })
+		exTitle.Text = ("交換所（かけら %d）"):format(g.fragments)
+		for _, e in ipairs(exRows) do
+			local p = e.prize
+			local owned = if p.kind == "pet" then g.pets[p.id] == true else g.items[p.id] == true
+			e.canBuy = not owned and g.fragments >= p.cost
+			e.button.Text = if owned then "持っています" else ("交換（かけら%d）"):format(p.cost)
+			e.button.BackgroundColor3 = if e.canBuy then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
+			e.button.TextColor3 = if e.canBuy then WHITE else DIM
+		end
+	end
+	player.AttributeChanged:Connect(function(name)
+		if name == "Gacha" then
+			updateExchange()
+		end
+	end)
+	exchangeOpen.Activated:Connect(function()
+		updateExchange()
+		exchangeDialog.Visible = true
+	end)
+	gachaPanel:GetPropertyChangedSignal("Visible"):Connect(function()
+		if not gachaPanel.Visible then
+			exchangeDialog.Visible = false
+		end
+	end)
+
+	openGacha = function()
+		updateGacha()
+		openPanel(gachaPanel)
+	end
+end
 
 ---------------------------------------------------------------- 懐中電灯（ゲームパス）
 local flashPart: Part? = nil
@@ -2922,6 +3329,9 @@ end)
 dailyButton.Activated:Connect(function()
 	openPanel(dailyPanel)
 end)
+gachaButton.Activated:Connect(function()
+	openGacha()
+end)
 petButton.Activated:Connect(function()
 	openPanel(petPanel)
 end)
@@ -2977,6 +3387,8 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		end
 	elseif action == "achievement" then
 		showToast(data)
+	elseif action == "gachaResult" then
+		showGachaResult(data)
 	elseif action == "petNameResult" then
 		nameStatus.Text = data.msg
 		nameStatus.TextColor3 = if data.ok then GOLD else RED

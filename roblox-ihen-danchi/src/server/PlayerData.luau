@@ -11,7 +11,8 @@
 --     events = { winter = { progress = 12, rewarded = false } },
 --     pet = "cat"（連れて行くペット。"" なら連れて行かない、nil ならまだ選んでいない）,
 --     petNames = { cat = "クロ", ... }（フィルター済みのペットの名前）,
---     petOutfits = { cat = { head = "ribbon", neck = "bell" }, ... }（ペットの着せ替え） }
+--     petOutfits = { cat = { head = "ribbon", neck = "bell" }, ... }（ペットの着せ替え）,
+--     gacha = { tickets = 3, fragments = 5, items = { leaf = true }, pets = { hitodama = true }, pulls = 12, lastClearDay = 日付番号 } }
 --
 -- クライアントへは player の属性で伝える:
 --   "Charms"（数）/ "Found"（見つけた異変IDのJSON配列）/ "TutorialDone"（チュートリアル済みか）
@@ -99,12 +100,16 @@ function PlayerData.publish(player: Player)
 		table.insert(found, id)
 	end
 	player:SetAttribute("Found", HttpService:JSONEncode(found))
+	-- ガチャ券・かけら・ガチャで手に入れたもの
+	local g = data.gacha
+	player:SetAttribute("Gacha", HttpService:JSONEncode({ tickets = g.tickets, fragments = g.fragments, items = g.items, pets = g.pets }))
 end
 
 function PlayerData.load(player: Player)
 	local data = { charms = 0, found = {}, receipts = {}, tutorialDone = false, settings = {},
 		achievements = {}, stats = {}, daily = nil, login = nil,
-		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, petNames = {}, petOutfits = {}, isNew = false, loaded = true }
+		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, petNames = {}, petOutfits = {},
+		gacha = { tickets = 0, fragments = 0, items = {}, pets = {}, pulls = 0, lastClearDay = -1 }, isNew = false, loaded = true }
 	if store then
 		local ok, saved = retry("プレイヤーデータの読み込み", function()
 			return (store :: DataStore):GetAsync(key(player))
@@ -131,6 +136,17 @@ function PlayerData.load(player: Player)
 				data.pet = if type(saved.pet) == "string" then saved.pet else nil
 				data.petNames = if type(saved.petNames) == "table" then saved.petNames else {}
 				data.petOutfits = if type(saved.petOutfits) == "table" then saved.petOutfits else {}
+				local g = saved.gacha
+				if type(g) == "table" then
+					data.gacha = {
+						tickets = tonumber(g.tickets) or 0,
+						fragments = tonumber(g.fragments) or 0,
+						items = if type(g.items) == "table" then g.items else {},
+						pets = if type(g.pets) == "table" then g.pets else {},
+						pulls = tonumber(g.pulls) or 0,
+						lastClearDay = tonumber(g.lastClearDay) or -1,
+					}
+				end
 			elseif saved == nil then
 				data.isNew = true -- 保存データがない＝はじめて遊ぶ人
 			end
@@ -173,6 +189,7 @@ function PlayerData.save(player: Player): boolean
 		pet = data.pet,
 		petNames = data.petNames,
 		petOutfits = data.petOutfits,
+		gacha = data.gacha,
 	}
 	local ok = retry("プレイヤーデータの保存", function()
 		return (store :: DataStore):UpdateAsync(key(player), function()
