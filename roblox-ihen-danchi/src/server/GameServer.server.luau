@@ -26,6 +26,8 @@ local FriendInvite = require(script.Parent.FriendInvite)
 local Events = require(script.Parent.Events)
 local Pets = require(script.Parent.Pets)
 local Gacha = require(script.Parent.Gacha)
+local Places = require(script.Parent.Places)
+local TeleportService = game:GetService("TeleportService")
 
 ---------------------------------------------------------------- 設定
 local TOP_FLOOR = 10 -- スタートの階
@@ -761,6 +763,46 @@ for _, player in ipairs(Players:GetPlayers()) do
 	onPlayer(player)
 end
 
+-- トレード広場へ移動する。先に保存して「使用中」の印を外してから飛ぶ（PlayerData のセッションロック）
+local plazaLeaving: { [Player]: boolean } = {}
+local function goPlaza(player: Player)
+	if plazaLeaving[player] then
+		return
+	end
+	if Places.PLAZA == 0 then
+		remote:FireClient(player, "plazaNotice", { name = "準備中です", desc = "トレード広場はまだ開いていません" })
+		return
+	end
+	local data = PlayerData.get(player)
+	if not data or not data.loaded then
+		remote:FireClient(player, "plazaNotice", { name = "読み込み中です", desc = "少し待ってからもう一度ためしてください" })
+		return
+	end
+	plazaLeaving[player] = true
+	if not PlayerData.release(player) then
+		plazaLeaving[player] = nil
+		remote:FireClient(player, "plazaNotice", { name = "保存に失敗しました", desc = "少し待ってからもう一度ためしてください" })
+		return
+	end
+	remote:FireClient(player, "fadeOut")
+	local ok, err = pcall(function()
+		TeleportService:TeleportAsync(Places.PLAZA, { player })
+	end)
+	if not ok then
+		warn("[異変団地] トレード広場へのテレポートに失敗: " .. tostring(err))
+		PlayerData.reacquire(player)
+		plazaLeaving[player] = nil
+		remote:FireClient(player, "plazaNotice", { name = "移動できませんでした", desc = "もう一度ためしてください", restore = true })
+	end
+end
+TeleportService.TeleportInitFailed:Connect(function(player)
+	if plazaLeaving[player] then
+		PlayerData.reacquire(player)
+		plazaLeaving[player] = nil
+		remote:FireClient(player, "plazaNotice", { name = "移動できませんでした", desc = "もう一度ためしてください", restore = true })
+	end
+end)
+
 remote.OnServerEvent:Connect(function(player, action, value)
 	-- ショップの「お守りを使う」切り替え
 	-- 設定画面の内容を保存
@@ -796,6 +838,11 @@ remote.OnServerEvent:Connect(function(player, action, value)
 	end
 	if action == "claimLogin" then
 		LoginBonus.claim(player)
+		return
+	end
+	-- タイトル画面から、トレード広場（別の場所）へ移動する
+	if action == "goPlaza" and not started and not busy then
+		goPlaza(player)
 		return
 	end
 	if action == "setCharm" then

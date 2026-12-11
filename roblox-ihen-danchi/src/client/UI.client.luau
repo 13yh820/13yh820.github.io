@@ -1317,6 +1317,35 @@ do
 	inviteStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	inviteStroke.Parent = inviteOpen
 
+	-- トレード広場（別の場所）へ移動するボタン
+	local plazaOpen = smallButton(titleRoot, {
+		Name = "PlazaButton",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -226, 0, 20),
+		Size = UDim2.new(0, 170, 0, 40),
+		Text = "トレード広場へ",
+		BackgroundColor3 = Color3.fromRGB(40, 40, 46),
+		ZIndex = 3,
+	})
+	local plazaStroke = Instance.new("UIStroke")
+	plazaStroke.Color = GOLD
+	plazaStroke.Thickness = 1
+	plazaStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	plazaStroke.Parent = plazaOpen
+	local plazaBusy = false
+	plazaOpen.Activated:Connect(function()
+		if plazaBusy then
+			return
+		end
+		plazaBusy = true
+		plazaOpen.Text = "移動しています…"
+		remote:FireServer("goPlaza")
+		task.delay(8, function()
+			plazaBusy = false
+			plazaOpen.Text = "トレード広場へ"
+		end)
+	end)
+
 	local invitePanel = newPanel("InvitePanel", "フレンド招待ボーナス")
 	local inviteInfo = label(invitePanel, {
 		Position = UDim2.fromScale(0.07, 0.18),
@@ -3387,6 +3416,11 @@ remote.OnClientEvent:Connect(function(action: string, data: any)
 		end
 	elseif action == "achievement" then
 		showToast(data)
+	elseif action == "plazaNotice" then
+		showToast({ header = "トレード広場", name = data.name, desc = data.desc })
+		if data.restore then
+			tween(fade, 0.6, { BackgroundTransparency = 1 })
+		end
 	elseif action == "gachaResult" then
 		showGachaResult(data)
 	elseif action == "petNameResult" then

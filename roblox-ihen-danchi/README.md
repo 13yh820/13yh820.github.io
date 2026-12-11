@@ -13,7 +13,10 @@
 
 ```
 roblox-ihen-danchi/
-├─ default.project.json          … Rojo 用の設定
+├─ default.project.json          … Rojo 用の設定（廊下のゲーム）
+├─ plaza.project.json            … Rojo 用の設定（トレード広場）
+├─ HANDOFF.md                    … 引き継ぎ書（公開手順・未設定のID・確認リスト）
+├─ build/                        … ビルド済みの .rbxl（Studio で開いてそのまま公開できる）
 └─ src/
    ├─ server/                    → ServerScriptService/IhenDanchi（フォルダ）
    │  ├─ GameServer.server.luau  … Script：ゲームの進行と判定
@@ -28,12 +31,18 @@ roblox-ihen-danchi/
    │  ├─ FriendInvite.luau       … ModuleScript：フレンド招待ボーナス
    │  ├─ Events.luau             … ModuleScript：期間限定イベントの予定と効果
    │  ├─ Pets.luau               … ModuleScript：ペットの一覧と仲間になる条件
-   │  └─ Gacha.luau              … ModuleScript：ガチャ（景品・排出率・交換所）
+   │  ├─ Gacha.luau              … ModuleScript：ガチャ（景品・排出率・交換所）
+   │  └─ Places.luau             … ModuleScript：プレイスID（廊下のゲーム／トレード広場）
    └─ client/
-      └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
+   │  └─ UI.client.luau          → StarterPlayer/StarterPlayerScripts の LocalScript：タイトル画面・暗転・階数表示・クリア画面
+   └─ plaza/                     … トレード広場（別の場所）だけで使うもの
+      ├─ Trade.luau              → ModuleScript：トレードの申し込み・確認・入れ替え
+      ├─ PlazaServer.server.luau → Script：集会所を組み立てる・もどるテレポート
+      └─ PlazaUI.client.luau     → LocalScript：プレイヤー一覧・トレード画面
 sounds/                          … 効果音12個とBGM3曲（.ogg）。Roblox にアップロードして使う
 tools/generate_sounds.py         … 効果音を合成したスクリプト（作り直すとき用）
 tools/generate_bgm.py            … BGMを合成したスクリプト
+tools/publish_roblox.sh          … Rojo でビルドして Open Cloud で公開するスクリプト
 ```
 
 廊下などのマップはすべてスクリプトで生成します。Studio でパーツを置く必要はありません。
@@ -56,10 +65,11 @@ tools/generate_bgm.py            … BGMを合成したスクリプト
    - **ModuleScript** … 名前 `Events`（`Events.luau`）
    - **ModuleScript** … 名前 `Pets`（`Pets.luau`）
    - **ModuleScript** … 名前 `Gacha`（`Gacha.luau`）
+   - **ModuleScript** … 名前 `Places`（`Places.luau`）
 4. **StarterPlayer → StarterPlayerScripts** に **LocalScript** を作り、`UI.client.luau` の中身を貼り付ける
 5. ▶ **プレイ** を押す
 
-ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events`、`Pets`、`Gacha` と完全に同じにしてください（`require` で名前から読み込むため）。
+ModuleScript の名前は `HallwayBuilder`、`Anomalies`、`Sounds`、`Shop`、`PlayerData`、`Achievements`、`DailyMissions`、`LoginBonus`、`FriendInvite`、`Events`、`Pets`、`Gacha`、`Places` と完全に同じにしてください（`require` で名前から読み込むため）。
 
 ## 効果音を鳴らす
 
@@ -475,6 +485,31 @@ Creator Dashboard でデベロッパープロダクトを2つ作り、IDを `Sho
 ／ドアノブが反対側／部屋番号の並びが逆／蛍光灯が1本ない／垂れ下がって揺れる蛍光灯／止まった時計／枯れた鉢植え／案内板の内容が違う／向かいの窓に人影／濡れた足跡／手すりにかかる手
 
 「ノック」は音だけの異変なので、`knock` の効果音IDを設定したときだけ出題されます（未設定なら29種類から出題）。
+
+## トレード（団地の集会所）
+
+このゲームは「1サーバー1人」で遊ぶ作りなので、トレードは**別の場所（プレイス）「トレード広場」**で行います。タイトル画面右上の「トレード広場へ」で移動し、広場の「異変団地にもどる」で戻ります。
+
+- **交換できるもの**：ガチャで手に入れた着せ替え・ペット、お守り（1回で20個まで）
+- **交換できないもの**：ゲームパスのもの（アカウントに付くため）、実績のもの、ガチャ券、かけら
+- 相手がすでに持っているものは渡せません（選べないように表示し、サーバーでも外します）
+
+**流れ**：申し込む → 相手が受ける（30秒で期限切れ）→ おたがいに出すものを選ぶ → 2人とも「準備OK」→ 3秒後に「決定」を押せる → 2人とも決定で成立。内容が変わると「準備OK」は外れます。成立した直前にサーバーがもう一度持ち物を確かめ、入れ替えてすぐ保存します。渡した着せ替えは着せていたペットから外れ、渡したペットを連れていたら外れます。成立したトレードはサーバーのログ（出力）に残ります。
+
+### セッションロック（アイテムが増えたり消えたりしないための仕組み）
+テレポートの前後で2つのサーバーが同じデータを書き換えないように、`PlayerData.luau` が保存データに「使用中」の印（サーバーのIDと時刻）を書きます。
+- 読み込むとき、別のサーバーの新しい印があれば3秒ずつ待つ（最大12回。それでも外れなければ落ちたサーバーの残りとみなして引き継ぐ）
+- 別のサーバーが使っている間は上書きしない
+- テレポートの前に保存して印を外し（`PlayerData.release`）、失敗したら付け直す（`PlayerData.reacquire`）
+- 印は60秒ごとに更新され、150秒より古い印は無視します
+
+### トレード広場の作り方
+1. Creator Dashboard（またはStudioの「ゲーム設定 → 場所」）で、同じエクスペリエンスに**場所を1つ追加**する
+2. `src/server/Places.luau` に2つのプレイスIDを書く（`MAIN` = 廊下のゲーム、`PLAZA` = トレード広場）。**両方の場所に同じ内容**を入れること
+3. 追加した場所を Studio で開き、`plaza.project.json` の構成で入れる（Rojo なら `rojo build plaza.project.json -o IhenDanchiPlaza.rbxl`）
+   - コピペする場合：**ServerScriptService** に Folder `IhenDanchi` を作り、ModuleScript `PlayerData`・`Shop`・`Pets`・`Gacha`・`Places`・`Trade`、Script `PlazaServer` を入れる。**StarterPlayerScripts** に LocalScript `PlazaUI`
+4. トレード広場の最大プレイヤー数は 12 ほどにする（廊下のゲームは 1 のまま）
+5. `Places.PLAZA` が 0 のあいだは、ボタンを押しても「準備中です」と出るだけです
 
 ## 次にやると良いこと
 

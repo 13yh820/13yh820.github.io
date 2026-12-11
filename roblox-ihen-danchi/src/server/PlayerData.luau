@@ -27,6 +27,22 @@ local PlayerData = {}
 local STORE_NAME = "IhenDanchi_Player_v1"
 local MAX_RECEIPTS = 50 -- 二重付与を防ぐため、最近の購入IDを覚えておく数
 local AUTOSAVE_INTERVAL = 30
+local LOCK_REFRESH = 60 -- 変化がなくても、この秒数ごとに保存して「使用中」の印を新しくする
+local LOCK_TTL = 150 -- この秒数より古い「使用中」の印は、落ちたサーバーの残りとみなす
+
+-- ■ セッションロック（トレードでアイテムが増えたり消えたりしないための仕組み）
+-- 保存データに lock = { job = サーバーのID, t = 時刻 } を書いておき、
+-- 別のサーバーが使っている間は、読み込みを待ち、上書きもしない。
+-- テレポートの前には release で印を外してから移動する。
+local function jobId(): string
+	return if game.JobId ~= "" then game.JobId else "studio"
+end
+local function lockedByOther(old: any): boolean
+	return type(old) == "table"
+		and type(old.lock) == "table"
+		and old.lock.job ~= jobId()
+		and os.time() - (tonumber(old.lock.t) or 0) < LOCK_TTL
+end
 
 local store: DataStore? = nil
 do
@@ -111,9 +127,38 @@ function PlayerData.load(player: Player)
 		invite = { rewarded = {}, welcomed = false }, events = {}, pet = nil, petNames = {}, petOutfits = {},
 		gacha = { tickets = 0, fragments = 0, items = {}, pets = {}, pulls = 0, lastClearDay = -1 }, isNew = false, loaded = true }
 	if store then
-		local ok, saved = retry("プレイヤーデータの読み込み", function()
-			return (store :: DataStore):GetAsync(key(player))
-		end)
+		-- 別のサーバー（テレポート元など）がまだ使っていたら、保存し終わるまで待つ
+		local ok, saved = false, nil
+		for attempt = 1, 12 do
+			local force = attempt == 12 -- 待っても外れなければ、落ちたサーバーの残りとみなして引き継ぐ
+			local locked = false
+			local wasNil = false
+			ok, saved = retry("プレイヤーデータの読み込み", function()
+				return (store :: DataStore):UpdateAsync(key(player), function(old)
+					locked = false
+					wasNil = old == nil
+					if old == nil then
+						return nil -- はじめての人：まだ何も書かない
+					end
+					if lockedByOther(old) and not force then
+						locked = true
+						return nil
+					end
+					old.lock = { job = jobId(), t = os.time() }
+					return old
+				end)
+			end)
+			if wasNil then
+				saved = nil
+			end
+			if not ok or not locked then
+				break
+			end
+			task.wait(3)
+			if not player.Parent then
+				return
+			end
+		end
 		if ok then
 			if type(saved) == "table" then
 				data.charms = tonumber(saved.charms) or 0
@@ -169,9 +214,11 @@ function PlayerData.get(player: Player)
 end
 
 -- すぐに保存する。成功したら true
-function PlayerData.save(player: Player): boolean
+-- release = true なら「使用中」の印を外す（退室・テレポートの前）
+local lastSaved: { [Player]: number } = {}
+function PlayerData.save(player: Player, release: boolean?): boolean
 	local data = sessions[player]
-	if not data or not data.loaded or not store then
+	if not data or not data.loaded or data.released or not store then
 		return false
 	end
 	local payload = {
@@ -191,15 +238,49 @@ function PlayerData.save(player: Player): boolean
 		petOutfits = data.petOutfits,
 		gacha = data.gacha,
 	}
+	local blocked = false
 	local ok = retry("プレイヤーデータの保存", function()
-		return (store :: DataStore):UpdateAsync(key(player), function()
+		return (store :: DataStore):UpdateAsync(key(player), function(old)
+			blocked = false
+			if lockedByOther(old) then
+				blocked = true -- ほかのサーバーが使っている：上書きしない
+				return nil
+			end
+			payload.lock = if release then nil else { job = jobId(), t = os.time() }
 			return payload
 		end)
 	end)
+	if blocked then
+		warn("[異変団地] 別のサーバーが使用中のため、保存しませんでした: " .. player.Name)
+		return false
+	end
 	if ok then
 		dirty[player] = nil
+		lastSaved[player] = os.clock()
 	end
 	return ok
+end
+
+-- テレポートの前に呼ぶ：保存して印を外し、このサーバーではもう保存しない。成功したら true
+function PlayerData.release(player: Player): boolean
+	local data = sessions[player]
+	if not data or not data.loaded then
+		return true -- 保存していない人は、外す印もない
+	end
+	if PlayerData.save(player, true) then
+		data.released = true
+		return true
+	end
+	return false
+end
+
+-- テレポートに失敗して、このサーバーに残るとき
+function PlayerData.reacquire(player: Player)
+	local data = sessions[player]
+	if data and data.released then
+		data.released = false
+		PlayerData.save(player)
+	end
 end
 
 -- あとでまとめて保存する印をつける
@@ -230,20 +311,21 @@ end
 task.spawn(function()
 	while true do
 		task.wait(AUTOSAVE_INTERVAL)
-		for player in pairs(dirty) do
-			if player.Parent then
-				task.spawn(PlayerData.save, player)
-			else
+		for player in pairs(sessions) do
+			if not player.Parent then
 				dirty[player] = nil
+			elseif dirty[player] or os.clock() - (lastSaved[player] or 0) >= LOCK_REFRESH then
+				task.spawn(PlayerData.save, player)
 			end
 		end
 	end
 end)
 
 Players.PlayerRemoving:Connect(function(player)
-	PlayerData.save(player)
+	PlayerData.save(player, true)
 	sessions[player] = nil
 	dirty[player] = nil
+	lastSaved[player] = nil
 end)
 
 game:BindToClose(function()
@@ -251,7 +333,7 @@ game:BindToClose(function()
 	for _, player in ipairs(Players:GetPlayers()) do
 		pending += 1
 		task.spawn(function()
-			PlayerData.save(player)
+			PlayerData.save(player, true)
 			pending -= 1
 		end)
 	end

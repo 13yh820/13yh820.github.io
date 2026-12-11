@@ -1,0 +1,23 @@
+{
+  "name": "IhenDanchiPlaza",
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": {
+      "IhenDanchi": {
+        "$className": "Folder",
+        "PlayerData": { "$path": "src/server/PlayerData.luau" },
+        "Shop": { "$path": "src/server/Shop.luau" },
+        "Pets": { "$path": "src/server/Pets.luau" },
+        "Gacha": { "$path": "src/server/Gacha.luau" },
+        "Places": { "$path": "src/server/Places.luau" },
+        "Trade": { "$path": "src/plaza/Trade.luau" },
+        "PlazaServer": { "$path": "src/plaza/PlazaServer.server.luau" }
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "PlazaUI": { "$path": "src/plaza/PlazaUI.client.luau" }
+      }
+    }
+  }
+}
