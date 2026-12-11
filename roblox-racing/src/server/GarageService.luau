@@ -52,17 +52,6 @@ local function carPi(carId: string, owned: DataService.OwnedCar?): number
 	return Balance.PI(Balance.ComputeStats(def, if owned then owned.parts else {}))
 end
 
--- 手持ちの車で一番高いPI(クラスの解放条件に使う)
-local function bestOwnedPi(data: DataService.PlayerData): number
-	local best = 0
-	for carId, owned in data.cars do
-		if CarConfig.Cars[carId] then
-			best = math.max(best, carPi(carId, owned))
-		end
-	end
-	return best
-end
-
 type ShopEntry = {
 	id: string,
 	name: string,
@@ -81,7 +70,7 @@ type ShopEntry = {
 
 -- ショップの一覧(全車種)。買えるか、なぜ買えないかもサーバーで決める
 local function buildShop(data: DataService.PlayerData): { ShopEntry }
-	local best = bestOwnedPi(data)
+	local best = DataService.BestOwnedPi(data)
 	local list = {}
 	for _, carId in CarConfig.Order do
 		local def = CarConfig.Cars[carId]
@@ -110,6 +99,9 @@ local function buildShop(data: DataService.PlayerData): { ShopEntry }
 			)
 		elseif CarConfig.Acquire[carId] == "starter" then
 			entry.status = "starter"
+		elseif carId == "StreetSedan" and data.purchases.starterCarPending then
+			entry.status = "locked"
+			entry.lockText = ("購入済み・PI %d で自動納車(最高 %d)"):format(Balance.Classes.C.unlockPi, best)
 		else
 			-- コインの車もプレミアムカーも、クラスの解放条件は同じ(課金で先のクラスへ飛ばない)
 			if CarConfig.Acquire[carId] == "gems" then
@@ -290,6 +282,7 @@ local function handle(player: Player, request: any): Result
 		end
 		data.coins -= cost
 		owned.parts[partId] = level + 1
+		DataService.DeliverStarterCar(data)
 		refreshCar(player, data)
 		MissionService.Progress(player, "upgrades", 1)
 		if data.flags.firstUpgrade ~= true then

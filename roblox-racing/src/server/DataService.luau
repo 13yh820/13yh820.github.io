@@ -49,6 +49,7 @@ export type PlayerData = {
 		receipts: { string }, -- 処理済みの購入ID(二重付与を防ぐ。直近100件)
 		firstGemPack: { [string]: boolean }, -- 初回2倍を使ったジェムパック
 		starterBought: boolean,
+		starterCarPending: boolean, -- C級の解放を待っているストリートセダンの受取権
 		starterPopups: number,
 		starCheerUntil: number,
 		starCheerLastDay: number,
@@ -106,6 +107,7 @@ local function defaultData(): PlayerData
 			receipts = {},
 			firstGemPack = {},
 			starterBought = false,
+			starterCarPending = false,
 			starterPopups = 0,
 			starCheerUntil = 0,
 			starCheerLastDay = 0,
@@ -121,6 +123,31 @@ local function defaultData(): PlayerData
 		ownedWraps = {},
 		ownedRims = {},
 	}
+end
+
+-- 車の購入とスターターパックの納車には同じクラス解放条件を使う。
+function DataService.BestOwnedPi(data: PlayerData): number
+	local best = 0
+	for carId, owned in data.cars do
+		local def = CarConfig.Cars[carId]
+		if def then
+			best = math.max(best, Balance.PI(Balance.ComputeStats(def, owned.parts)))
+		end
+	end
+	return best
+end
+
+function DataService.DeliverStarterCar(data: PlayerData)
+	if not data.purchases.starterCarPending or DataService.BestOwnedPi(data) < Balance.Classes.C.unlockPi then
+		return
+	end
+	data.purchases.starterCarPending = false
+	if data.cars.StreetSedan then
+		data.coins += Balance.CarPrice("C") or 0
+	else
+		data.cars.StreetSedan = newCar()
+		table.insert(data.pendingGifts, "StreetSedan")
+	end
 end
 
 -- 初参加の記録と、しばらく来ていなかった人への「おかえりパック」
@@ -323,6 +350,7 @@ local function onPlayerAdded(player: Player)
 	end
 	countLogin(data)
 	markVisit(data)
+	DataService.DeliverStarterCar(data)
 	loaded[player] = data
 	sessionOnly[player] = onlySession
 	player:SetAttribute("SessionOnlyData", onlySession)

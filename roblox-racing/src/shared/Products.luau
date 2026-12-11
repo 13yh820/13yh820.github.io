@@ -33,7 +33,7 @@ Products.DevProducts = {
 		id = 0,
 		name = "スターターパック",
 		price = 199,
-		description = "ストリートセダン(C級)+ 設計図(D)30枚 + ジェム200 + 24時間コイン2倍",
+		description = "ストリートセダンはPI300で自動納車\n(所有済みなら3,100コイン)\nD級設計図30枚・200ジェム\nレースコイン24時間2倍(2倍報酬パスと重複なし)",
 	},
 	StarCheer = {
 		id = 0,
@@ -57,7 +57,7 @@ Products.DevProducts = {
 		id = 0,
 		name = "シーズンパス+",
 		price = 1199,
-		description = "シーズンパス + 10段スキップ(すぐに報酬を受け取れる)",
+		description = "今シーズンのプレミアム報酬を解放し、10,000XPを獲得(最大10段、上限30段)",
 	},
 	Gems100 = { id = 0, name = "ジェム100", price = 80, gems = 100, description = "ジェム100" },
 	Gems550 = { id = 0, name = "ジェム550", price = 400, gems = 550, description = "ジェム500 + ボーナス50" },

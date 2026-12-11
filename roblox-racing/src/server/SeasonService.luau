@@ -101,6 +101,7 @@ function SeasonService.BuildState(data: DataService.PlayerData): { [string]: any
 		tier = tier,
 		xpPerTier = Seasons.XpPerTier,
 		maxTier = Seasons.Tiers,
+		plusTierSkip = math.min(Seasons.PlusTierSkip, Seasons.Tiers - tier),
 		premium = data.season.premium,
 		tiers = tiers,
 		claimable = claimable,

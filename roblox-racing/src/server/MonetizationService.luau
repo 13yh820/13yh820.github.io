@@ -135,8 +135,12 @@ function MonetizationService.CheckPurchase(player: Player, data: DataService.Pla
 		return "この商品は購入できません"
 	end
 	if key == "SeasonPass" or key == "SeasonPassPlus" then
-		if SeasonService.BuildState(data).premium then
+		local season = SeasonService.BuildState(data)
+		if season.premium then
 			return "今シーズンのパスは購入済みです"
+		end
+		if key == "SeasonPassPlus" and season.plusTierSkip == 0 then
+			return "すでに最高段に到達しています。通常のシーズンパスをご利用ください"
 		end
 	elseif not product.gems and not MonetizationService.ActiveOffers(data)[key] then
 		return "このオファーは終了しました"
@@ -191,11 +195,12 @@ local grants: { [string]: (Player, DataService.PlayerData) -> boolean } = {}
 
 grants.Starter = function(player, data)
 	data.purchases.starterBought = true
-	if data.cars.StreetSedan then
-		data.coins += Balance.CarPrice("C") or 0 -- 持っていたら車の価格分のコイン
+	if data.purchases.starterCarPending then
+		-- 受取待ちの間に別の決済が届いた場合も、2台目は車両価格分のコインにする。
+		data.coins += Balance.CarPrice("C") or 0
 	else
-		data.cars.StreetSedan = DataService.NewCar()
-		table.insert(data.pendingGifts, "StreetSedan")
+		data.purchases.starterCarPending = true
+		DataService.DeliverStarterCar(data)
 	end
 	data.blueprints.D = (data.blueprints.D or 0) + 30
 	data.gems += 200

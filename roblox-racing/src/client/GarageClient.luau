@@ -987,13 +987,16 @@ function GarageClient._renderSeason(self: GarageClient, state: { [string]: any }
 			Text = "シーズンパス解放済み:プレミアム報酬を受け取れます",
 		})
 	else
-		for i, key in { "SeasonPass", "SeasonPassPlus" } do
+		local canSkip = season.plusTierSkip > 0
+		local options = if canSkip then { "SeasonPass", "SeasonPassPlus" } else { "SeasonPass" }
+		for i, key in options do
 			local def = Products.DevProducts[key]
+			local title = if key == "SeasonPassPlus" then ("%s (%d段進む)"):format(def.name, season.plusTierSkip) else def.name
 			local b = button(content, {
 				Position = UDim2.fromScale((i - 1) * 0.51, premiumTop),
-				Size = UDim2.fromScale(0.49, 0.06),
+				Size = UDim2.fromScale(if canSkip then 0.49 else 1, 0.06),
 				BackgroundColor3 = if def.id == 0 then COLORS.disabled else COLORS.robux,
-				Text = if def.id == 0 then def.name .. "(準備中)" else ("%s R$ %d"):format(def.name, self:_robuxPrice("product", key)),
+				Text = if def.id == 0 then title .. "(準備中)" else ("%s R$ %d"):format(title, self:_robuxPrice("product", key)),
 			})
 			b.Activated:Connect(function()
 				self:_promptRobux("product", key)
@@ -1097,7 +1100,7 @@ function GarageClient._robuxPrice(self: GarageClient, kind: string, key: string)
 			end)
 			if ok and info and info.PriceInRobux then
 				self.prices[cacheKey] = info.PriceInRobux
-				if self.open and self.tab == "shop" then
+				if self.open and (self.tab == "shop" or self.tab == "season") then
 					self:_render()
 				end
 			end
@@ -1139,7 +1142,8 @@ function GarageClient._shopRow(
 	local row = Instance.new("Frame")
 	row.LayoutOrder = order
 	row.BackgroundColor3 = COLORS.row
-	row.Size = UDim2.new(1, -10, 0, 62)
+	local multiline = description:find("\n", 1, true) ~= nil
+	row.Size = UDim2.new(1, -10, 0, if multiline then 112 else 62)
 	corner(row, 0.15)
 	row.Parent = parent
 	if highlight then
@@ -1149,10 +1153,11 @@ function GarageClient._shopRow(
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		stroke.Parent = row
 	end
-	text(row, { Position = UDim2.fromScale(0.04, 0.1), Size = UDim2.fromScale(0.6, 0.4), Text = title })
+	text(row, { Position = UDim2.new(0.04, 0, 0, 6), Size = UDim2.new(0.6, 0, 0, 25), Text = title })
 	text(row, {
-		Position = UDim2.fromScale(0.04, 0.55),
-		Size = UDim2.fromScale(0.62, 0.32),
+		Position = UDim2.new(0.04, 0, 0, 34),
+		Size = UDim2.new(0.62, 0, 1, -42),
+		TextWrapped = true,
 		TextColor3 = COLORS.muted,
 		Font = Enum.Font.GothamMedium,
 		Text = description,
