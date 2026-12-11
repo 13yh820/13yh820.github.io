@@ -20,10 +20,12 @@ local Seasons = require(Shared:WaitForChild("Seasons"))
 local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 
 local NAME_MAX_LENGTH = 16
+local RENAME_INTERVAL = 60
 local MIN_CALL_INTERVAL = 0.1
 
 local GarageService = {}
 local lastCall: { [Player]: number } = {}
+local lastRename: { [Player]: number } = {}
 local stateEvent: RemoteEvent
 
 local function logFunnel(player: Player, step: number, name: string)
@@ -329,13 +331,27 @@ local function handle(player: Player, request: any): Result
 		if not length or length < 1 or length > NAME_MAX_LENGTH then
 			return { ok = false, error = ("名前は1〜%d文字にしてください"):format(NAME_MAX_LENGTH) }
 		end
+		-- 他のプレイヤーに見える名前をチャット代わりに使えないよう、全車で間隔を共有する。
+		local now = os.clock()
+		local previous = lastRename[player]
+		if previous and now - previous < RENAME_INTERVAL then
+			local remaining = math.ceil(RENAME_INTERVAL - (now - previous))
+			return { ok = false, error = ("名前はあと%d秒で変更できます"):format(remaining) }
+		end
+		lastRename[player] = now
 		local filtered = filterName(player, trimmed)
-		if not filtered then
+		if lastRename[player] ~= now or DataService.Get(player) ~= data then
+			return { ok = false, error = "名前の変更が中断されました" }
+		end
+		if not filtered or filtered == "" then
+			lastRename[player] = previous
 			return { ok = false, error = "名前を確認できませんでした。もう一度試してください" }
 		end
 		local firstName = owned.nickname == ""
 		owned.nickname = filtered
-		CarService.ApplyLook(player, owned.paint, owned.nickname)
+		if data.cars[data.selectedCar] == owned then
+			CarService.ApplyLook(player, owned.paint, owned.nickname)
+		end
 		if firstName then
 			logFunnel(player, 7, "CarNamed")
 		end
@@ -497,6 +513,7 @@ function GarageService.Start()
 
 	game:GetService("Players").PlayerRemoving:Connect(function(player)
 		lastCall[player] = nil
+		lastRename[player] = nil
 	end)
 end
 
