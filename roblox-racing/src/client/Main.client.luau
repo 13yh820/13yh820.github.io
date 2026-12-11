@@ -22,29 +22,28 @@ local NO_INPUT: VehicleController.Input = { throttle = 0, brake = 0, steer = 0, 
 local player = Players.LocalPlayer
 local carsFolder = workspace:WaitForChild("Cars")
 
--- 標準のキャラクター操作を止める(WASDやジャンプで車から降りないように)
-local function disableDefaultControls()
+local function lockCharacter(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	humanoid.JumpHeight = 0
+	humanoid.JumpPower = 0
+
+	-- Disable は移動を止めるために Player:Move を呼ぶ。読み込み中に再生成された場合は新しいキャラに任せる。
 	local ok, err = pcall(function()
 		local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any)
-		playerModule:GetControls():Disable()
+		if player.Character == character and humanoid.Parent == character then
+			playerModule:GetControls():Disable()
+		end
 	end)
 	if not ok then
 		warn("標準操作を無効にできませんでした: " .. tostring(err))
 	end
 end
 
-local function lockCharacter(character: Model)
-	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
-	humanoid.JumpHeight = 0
-	humanoid.JumpPower = 0
-end
-
-disableDefaultControls()
+player.CharacterAdded:Connect(lockCharacter)
 if player.Character then
 	task.spawn(lockCharacter, player.Character)
 end
-player.CharacterAdded:Connect(lockCharacter)
 
 VehicleEffects.StartRemoteWheels(player.UserId)
 

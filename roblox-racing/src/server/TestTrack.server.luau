@@ -64,9 +64,16 @@ for _, id in Courses.Order do
 	local accent = COURSE_COLORS[id] or Color3.fromRGB(220, 40, 40)
 
 	-- 路面(見た目だけ。当たり判定とレイキャストは下の地面が受け持つので段差ができない)
+	local roadHalfWidth = course.halfWidth + 2
 	for i = 1, n do
 		local a, b = course.waypoints[i], course.waypoints[i % n + 1]
-		span(a, b, course.halfWidth * 2 + 4, 0.2, -0.05, {
+		-- カーブの外側で地面が見えないよう、両端を隣の路面との角の二等分線まで延ばす。
+		local direction = (b - a).Unit
+		local startAngle = direction:Angle(a - course.waypoints[(i - 2) % n + 1])
+		local endAngle = direction:Angle(course.waypoints[(i + 1) % n + 1] - b)
+		local roadStart = a - direction * (roadHalfWidth * math.tan(startAngle / 2))
+		local roadEnd = b + direction * (roadHalfWidth * math.tan(endAngle / 2))
+		span(roadStart, roadEnd, roadHalfWidth * 2, 0.2, -0.05, {
 			Name = "Road",
 			Color = Color3.fromRGB(52, 54, 62),
 			Material = Enum.Material.Asphalt,
