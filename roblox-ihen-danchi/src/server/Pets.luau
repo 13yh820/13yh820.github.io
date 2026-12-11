@@ -52,11 +52,15 @@ Pets.ITEMS = {
 	{ id = "sunglasses", slot = "face", name = "サングラス", requires = "clear_nomiss", requiresText = "実績「完璧な観察眼」" },
 	{ id = "medal", slot = "neck", name = "金メダル", requires = "clear_fast", requiresText = "実績「急ぎ足」（5分以内にクリア）" },
 	{ id = "crown", slot = "head", name = "王冠", requires = "clear_10", requiresText = "実績「住人」（10回クリア）" },
-	-- おしゃれセット（ゲームパス）
-	{ id = "witch", slot = "head", name = "魔女の帽子", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
-	{ id = "flowers", slot = "head", name = "花かんむり", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
-	{ id = "bowtie", slot = "neck", name = "蝶ネクタイ", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
-	{ id = "glasses", slot = "face", name = "まるめがね", pass = WARDROBE, requiresText = "おしゃれセット（ショップ）" },
+	-- ショップで買えるアイテム（passes のどれか1つを持っていれば使える）
+	{ id = "witch", slot = "head", name = "魔女の帽子", passes = { WARDROBE, "item_witch" }, requiresText = "ショップ（単品／おしゃれセット）" },
+	{ id = "flowers", slot = "head", name = "花かんむり", passes = { WARDROBE, "item_flowers" }, requiresText = "ショップ（単品／おしゃれセット）" },
+	{ id = "bowtie", slot = "neck", name = "蝶ネクタイ", passes = { WARDROBE, "item_bowtie" }, requiresText = "ショップ（単品／おしゃれセット）" },
+	{ id = "glasses", slot = "face", name = "まるめがね", passes = { WARDROBE, "item_glasses" }, requiresText = "ショップ（単品／おしゃれセット）" },
+	{ id = "halo", slot = "head", name = "天使の輪", passes = { "item_halo" }, requiresText = "ショップ限定" },
+	{ id = "headphones", slot = "head", name = "ヘッドホン", passes = { "item_headphones" }, requiresText = "ショップ限定" },
+	{ id = "bandana", slot = "neck", name = "バンダナ", passes = { "item_bandana" }, requiresText = "ショップ限定" },
+	{ id = "heartglasses", slot = "face", name = "ハートめがね", passes = { "item_heartglasses" }, requiresText = "ショップ限定" },
 }
 local itemById = {}
 for _, it in ipairs(Pets.ITEMS) do
@@ -111,8 +115,13 @@ end
 
 ---------------------------------------------------------------- 着せ替え
 local function itemUnlocked(player: Player, data, item): boolean
-	if item.pass then
-		return ownsPass(player, item.pass)
+	if item.passes then
+		for _, key in ipairs(item.passes) do
+			if ownsPass(player, key) then
+				return true
+			end
+		end
+		return false
 	end
 	return item.requires == nil or data.achievements[item.requires] ~= nil
 end
@@ -161,6 +170,16 @@ function Pets.equip(player: Player, id: any)
 	data.pet = id
 	PlayerData.markDirty(player)
 	player:SetAttribute("Pet", id)
+end
+
+-- 買ったばかりのアイテムを、いま連れているペットに付ける（付けられない場所なら何もしない）
+function Pets.wearNow(player: Player, itemId: string)
+	local item = itemById[itemId]
+	local petId = player:GetAttribute("Pet")
+	if not item or type(petId) ~= "string" or petId == "" then
+		return
+	end
+	Pets.setOutfit(player, { pet = petId, slot = item.slot, item = itemId })
 end
 
 ---------------------------------------------------------------- 名前
@@ -236,7 +255,7 @@ function Pets.init(remote: RemoteEvent)
 	remote:SetAttribute("PetList", HttpService:JSONEncode(list))
 	local items = {}
 	for _, it in ipairs(Pets.ITEMS) do
-		table.insert(items, { id = it.id, slot = it.slot, name = it.name, requires = it.requires, pass = it.pass, requiresText = it.requiresText })
+		table.insert(items, { id = it.id, slot = it.slot, name = it.name, requires = it.requires, passes = it.passes, requiresText = it.requiresText })
 	end
 	remote:SetAttribute("PetItems", HttpService:JSONEncode(items))
 end

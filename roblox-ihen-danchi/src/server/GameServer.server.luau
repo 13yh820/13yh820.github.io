@@ -710,9 +710,12 @@ FriendInvite.init(remote)
 Events.init(remote)
 Pets.init(remote)
 -- ペットのゲームパスを買ったら、すぐに連れて行く
+-- 着せ替えアイテムを買ったら、いま連れているペットにすぐ付ける
 Shop.onPassPurchased = function(player, pass)
 	if pass.pet then
 		Pets.equip(player, pass.pet)
+	elseif pass.item then
+		Pets.wearNow(player, pass.item)
 	end
 end
 do

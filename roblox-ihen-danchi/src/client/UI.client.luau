@@ -569,7 +569,7 @@ local shopPanel = newPanel("ShopPanel", "ショップ")
 local shopRows = {}
 local updateShop: () -> ()
 
--- 「アイテム」と「ペット」のタブ。中身はそれぞれのページ（パネルと同じ大きさの透明な枠）に入れる
+-- 「アイテム」「ペット」「着せ替え」のタブ。中身はそれぞれのページ（パネルと同じ大きさの透明な枠）に入れる
 local function shopPage(name: string): Frame
 	local f = Instance.new("Frame")
 	f.Name = name
@@ -582,20 +582,47 @@ end
 local itemPage = shopPage("Items")
 local petPage = shopPage("PetsPage")
 petPage.Visible = false
+local dressPage = shopPage("DressPage")
+dressPage.Visible = false
+-- 着せ替えは数が多いので、スクロールできる一覧にする
+local dressShopScroll = Instance.new("ScrollingFrame")
+dressShopScroll.BackgroundTransparency = 1
+dressShopScroll.BorderSizePixel = 0
+dressShopScroll.Position = UDim2.fromScale(0.07, 0.17)
+dressShopScroll.Size = UDim2.fromScale(0.86, 0.55)
+dressShopScroll.ScrollBarThickness = 6
+dressShopScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+dressShopScroll.CanvasSize = UDim2.new()
+dressShopScroll.ZIndex = 6
+dressShopScroll.Parent = dressPage
+local dressShopLayout = Instance.new("UIListLayout")
+dressShopLayout.SortOrder = Enum.SortOrder.LayoutOrder
+dressShopLayout.Padding = UDim.new(0, 6)
+dressShopLayout.Parent = dressShopScroll
+label(dressPage, {
+	Position = UDim2.fromScale(0.07, 0.74),
+	Size = UDim2.fromScale(0.86, 0.1),
+	Font = Enum.Font.Gotham,
+	Text = "買ったアイテムは、いま連れているペットにすぐ付けます。\nタイトル画面の「ペット」→「着せ替え」で、ほかのペットにも付けられます。",
+	TextColor3 = DIM,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 6,
+})
 local shopTabs = {}
 local function selectShopTab(name: string)
 	itemPage.Visible = name == "items"
 	petPage.Visible = name == "pets"
+	dressPage.Visible = name == "dress"
 	for key, b in pairs(shopTabs) do
 		b.BackgroundColor3 = if key == name then Color3.fromRGB(150, 30, 26) else Color3.fromRGB(40, 40, 46)
 	end
 end
-for i, t in ipairs({ { "items", "アイテム" }, { "pets", "ペット" } }) do
+for i, t in ipairs({ { "items", "アイテム" }, { "pets", "ペット" }, { "dress", "着せ替え" } }) do
 	local b = smallButton(shopPanel, {
 		Name = "Tab_" .. t[1],
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(0.93 - (2 - i) * 0.19, 0.065),
-		Size = UDim2.fromScale(0.18, 0.075),
+		Position = UDim2.fromScale(0.93 - (3 - i) * 0.165, 0.065),
+		Size = UDim2.fromScale(0.155, 0.075),
 		Text = t[2],
 	})
 	b.Activated:Connect(function()
@@ -614,11 +641,17 @@ local function addShopRow(item, kind: "pass" | "product", index: number)
 	row.Position = UDim2.fromScale(0.07, 0.17 + (index - 1) * 0.14)
 	row.Size = UDim2.fromScale(0.86, 0.125)
 	row.ZIndex = 6
-	row.Parent = if item.petShop then petPage else itemPage
+	if item.tab == "dress" then
+		row.LayoutOrder = index
+		row.Size = UDim2.new(1, -10, 0, 58)
+		row.Parent = dressShopScroll
+	else
+		row.Parent = if item.tab == "pets" then petPage else itemPage
+	end
 	label(row, {
 		Position = UDim2.fromScale(0.03, 0.08),
 		Size = UDim2.fromScale(0.62, 0.45),
-		Text = (if item.pet then "ペット：" else "") .. item.name .. (if kind == "pass" then "　ゲームパス" else ""),
+		Text = (if item.pet then "ペット：" elseif item.item then "着せ替え：" else "") .. item.name .. (if kind == "pass" then "　ゲームパス" else ""),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 7,
 	})
@@ -716,11 +749,14 @@ updateShop = function()
 end
 
 do
-	local i, j = 0, 0
+	local i, j, k = 0, 0, 0
 	for _, pass in ipairs(shopConfig.passes) do
-		if pass.petShop then
+		if pass.tab == "pets" then
 			j += 1
 			addShopRow(pass, "pass", j)
+		elseif pass.tab == "dress" then
+			k += 1
+			addShopRow(pass, "pass", k)
 		else
 			i += 1
 			addShopRow(pass, "pass", i)
@@ -1718,6 +1754,39 @@ local PET_ITEMS = {
 		add(Vector3.new(0.2, 0.16, 0.06), Vector3.new(0.11, 0, -0.33), black, nil, nil, CFrame.Angles(0, 0, -0.2))
 		add(Vector3.new(0.08, 0.08, 0.08), Vector3.new(0, 0, -0.35), Color3.fromRGB(200, 40, 40), nil, BALL)
 	end,
+	halo = function(add)
+		local glow = Color3.fromRGB(255, 235, 140)
+		for i = 0, 11 do
+			local a = i / 12 * math.pi * 2
+			add(Vector3.new(0.12, 0.06, 0.12), Vector3.new(math.cos(a) * 0.3, 0.32, math.sin(a) * 0.3), glow, Enum.Material.Neon, nil, CFrame.Angles(0, -a, 0))
+		end
+	end,
+	headphones = function(add)
+		local band = Color3.fromRGB(40, 40, 48)
+		add(Vector3.new(0.08, 0.1, 0.72), Vector3.new(0, 0.06, 0), band, nil, nil, CFrame.Angles(0, math.rad(90), 0))
+		for _, sx in ipairs({ -1, 1 }) do
+			add(Vector3.new(0.08, 0.3, 0.1), Vector3.new(sx * 0.33, -0.05, 0), band)
+			add(Vector3.new(0.12, 0.28, 0.28), Vector3.new(sx * 0.38, -0.22, 0), Color3.fromRGB(220, 60, 80), nil, CYL)
+		end
+	end,
+	bandana = function(add)
+		local blue = Color3.fromRGB(40, 90, 190)
+		add(Vector3.new(0.14, 0.66, 0.66), Vector3.new(0, 0, 0), blue, Enum.Material.Fabric, CYL, UPRIGHT)
+		add(Vector3.new(0.34, 0.26, 0.05), Vector3.new(0, -0.14, -0.33), blue, Enum.Material.Fabric, nil, CFrame.Angles(0, 0, math.rad(45)))
+		for _, d in ipairs({ { -0.06, -0.1 }, { 0.07, -0.18 }, { -0.02, -0.26 } }) do
+			add(Vector3.new(0.05, 0.05, 0.05), Vector3.new(d[1], d[2], -0.36), Color3.fromRGB(250, 250, 250), nil, BALL)
+		end
+	end,
+	heartglasses = function(add)
+		local pink = Color3.fromRGB(255, 90, 160)
+		for _, sx in ipairs({ -1, 1 }) do
+			-- ハート＝丸2つと、45度回した四角
+			add(Vector3.new(0.11, 0.11, 0.04), Vector3.new(sx * 0.14 - 0.04, 0.03, -0.05), pink, Enum.Material.Neon, BALL)
+			add(Vector3.new(0.11, 0.11, 0.04), Vector3.new(sx * 0.14 + 0.04, 0.03, -0.05), pink, Enum.Material.Neon, BALL)
+			add(Vector3.new(0.11, 0.11, 0.03), Vector3.new(sx * 0.14, -0.02, -0.05), pink, Enum.Material.Neon, nil, CFrame.Angles(0, 0, math.rad(45)))
+		end
+		add(Vector3.new(0.08, 0.03, 0.03), Vector3.new(0, 0.03, -0.04), pink)
+	end,
 	sunglasses = function(add)
 		local dark = Color3.fromRGB(15, 15, 20)
 		add(Vector3.new(0.22, 0.13, 0.04), Vector3.new(-0.14, 0, -0.04), dark, Enum.Material.Glass)
@@ -2244,7 +2313,7 @@ for i, it in ipairs(petItems) do
 		elseif entry.state == "shop" then
 			dressDialog.Visible = false
 			openPanel(shopPanel)
-			selectShopTab("pets")
+			selectShopTab("dress")
 		end
 	end)
 	dressRows[i] = entry
@@ -2259,15 +2328,24 @@ local function updateDress()
 	local anchors = PET_ANCHORS[dressingId] or {}
 	for _, e in ipairs(dressRows) do
 		local it = e.def
-		local owned = if it.pass then player:GetAttribute("Pass_" .. it.pass) == true else (it.requires == nil or got[it.requires] ~= nil)
+		local owned = false
+		if it.passes then
+			for _, key in ipairs(it.passes) do
+				if player:GetAttribute("Pass_" .. key) == true then
+					owned = true
+				end
+			end
+		else
+			owned = it.requires == nil or got[it.requires] ~= nil
+		end
 		local fits = anchors[it.slot] ~= nil
 		local worn = outfit[it.slot] == it.id
 		e.name.Text = ("［%s］%s"):format(SLOT_NAMES[it.slot] or it.slot, it.name)
 		e.name.TextColor3 = if owned then WHITE else DIM
 		if not owned then
-			e.state = if it.pass then "shop" else ""
+			e.state = if it.passes then "shop" else ""
 			e.note.Text = "条件：" .. it.requiresText
-			e.button.Text = if it.pass then "ショップへ" else "まだ"
+			e.button.Text = if it.passes then "ショップへ" else "まだ"
 		elseif not fits then
 			e.state = ""
 			e.note.Text = "このペットには付けられません"
@@ -2278,7 +2356,7 @@ local function updateDress()
 			e.button.Text = "外す"
 		else
 			e.state = "wear"
-			e.note.Text = if it.pass then "おしゃれセット" else "持っています"
+			e.note.Text = if it.passes then "ショップで購入" else "持っています"
 			e.button.Text = "付ける"
 		end
 		e.button.BackgroundColor3 = if e.state == "wear" then Color3.fromRGB(150, 30, 26)

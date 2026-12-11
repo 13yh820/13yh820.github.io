@@ -50,13 +50,24 @@ Shop.PASSES = {
 		name = "くらげ",
 		desc = "ほんのり光りながら、宙をただよう",
 	},
+
+	-- ペットの着せ替え（item = Pets.luau のアイテムID）。ショップの「着せ替え」のページに並ぶ。
+	-- 買うと、いま連れているペットにすぐ付ける
 	{
 		key = "pet_wardrobe",
 		id = 0, -- ← ゲームパスID
-		petShop = true, -- ショップの「ペット」のページに並べる
+		dress = true,
 		name = "おしゃれセット",
-		desc = "ペットの着せ替え4点（魔女の帽子・花かんむり・蝶ネクタイ・まるめがね）",
+		desc = "4点セット（魔女の帽子・花かんむり・蝶ネクタイ・まるめがね）",
 	},
+	{ key = "item_witch", id = 0, item = "witch", name = "魔女の帽子", desc = "頭：とんがった紫の帽子" },
+	{ key = "item_flowers", id = 0, item = "flowers", name = "花かんむり", desc = "頭：色とりどりの小さな花" },
+	{ key = "item_bowtie", id = 0, item = "bowtie", name = "蝶ネクタイ", desc = "首：黒い蝶ネクタイ" },
+	{ key = "item_glasses", id = 0, item = "glasses", name = "まるめがね", desc = "顔：べっこう色の丸いめがね" },
+	{ key = "item_halo", id = 0, item = "halo", name = "天使の輪", desc = "頭：ふわっと光る輪（ショップ限定）" },
+	{ key = "item_headphones", id = 0, item = "headphones", name = "ヘッドホン", desc = "頭：大きなヘッドホン（ショップ限定）" },
+	{ key = "item_bandana", id = 0, item = "bandana", name = "バンダナ", desc = "首：水玉のバンダナ（ショップ限定）" },
+	{ key = "item_heartglasses", id = 0, item = "heartglasses", name = "ハートめがね", desc = "顔：ピンクのハート形めがね（ショップ限定）" },
 }
 
 Shop.PRODUCTS = {
@@ -142,7 +153,8 @@ function Shop.init(remote: RemoteEvent)
 	local function strip(list)
 		local out = {}
 		for _, item in ipairs(list) do
-			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet, petShop = item.pet ~= nil or item.petShop == true })
+			table.insert(out, { key = item.key, id = item.id, name = item.name, desc = item.desc, pet = item.pet, item = item.item,
+				tab = if item.pet then "pets" elseif item.item or item.dress then "dress" else "items" })
 		end
 		return out
 	end
